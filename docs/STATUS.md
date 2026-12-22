@@ -6,7 +6,7 @@
 
 ## Open questions for the owner
 
-- **Reboot this machine** when convenient: kernel 7.3.8 is installed but 7.3.7 runs, whose modules are gone (`mac80211_hwsim` among them), so `just test-wifi` can't start the lab locally.
+- **Pick from the review's suggestions** (ROADMAP.md, "Suggestions from the 2026-12-22 review"): what, if anything, goes before M11.1b2. And turn on Dependabot alerts in the repository's settings (they are off).
 - **Run `just hw-acceptance`** against the gateway and the 3 APs (your SSH key on each; `HW_PASSWORD` or a prompt for the controller; `--read-only` first if you like; with the controller on the gateway, `--gateway-host <its LAN address>` when the controller URL isn't that address) and paste the report's summary block: the ⚠️ marks get flipped from it, failures fixed, then the 1.0 tag (BUILD.md, Releasing 1.0).
 - Router models and OpenWrt versions of the gateway and the 3 nodes, and the mesh/backhaul setup (batman? 802.11s? wired?). Also: open options O-4, O-6 and O-8 in `docs/DECISIONS.md`. Defaults apply until the owner decides.
 
@@ -17,8 +17,8 @@
 - CodeQL doesn't gate the release: look at new alerts at each checkpoint (`gh api repos/robertzas/uniwrt/code-scanning/alerts?state=open`).
 
 ## Session log (newest first; keep ≤ 5 entries)
+- 2026-12-22 — A project review (D-170), no WP: four faults fixed (`txn`'s lock held by 24.10's DDNS updater, a login burst past the throttles, writes cut short by a client that left, idle connections starving the controller), Dependabot #46–#49 folded with their advisories (jsdom held), the lab's obsolete hostapd check removed, `jobs/src/runner.rs` split. The Wi-Fi lab runs locally again (kernel 7.3.9). Owner question: which suggestions to schedule.
 - 2026-12-09 — M11.1b1 done; M11.1b split b1 | b2 (apply vs status/API/demo). Found: the install step and the Channels round already handled an AP's USB drivers and a STA radio (no switch, a reload); a removal's bridge VLAN still goes in the first round on the other nodes (batman relays don't pass their bridges, so only a wired daisy chain could drop the transit before the WAN round). No owner question.
 - 2026-12-09 — M11.1a2 done, so M11.1a. Found: the networks import took `wanl<id>` for a LAN (it's static on `br-lan.<vid>`); render leaves a static uplink's DNS off the AP, so the import keeps the base's. No owner question.
 - 2026-12-09 — M11.1a1 done; M11 planned (owner's picks, D-169: multi-WAN at APs as remote backup lines, all three uplinks, failover in order, internet only); M11.1a split a1 | a2 for context. Found: the bridge must go VLAN-aware for a line even on a site with no tagged network, and the untagged network's internal VID must skip the lines' VLANs; a line's port must be claimed in the backhaul's view too. Folded Dependabot #39. Owner question: which backlog item (multi-WAN at APs).
 - 2026-12-09 — Hygiene pass. Found: rustls 0.23.48 deprecates its ring provider (no ML-KEM; owner kept ring, D-168, FOLLOWUPS.md, TLS provider); rcgen 0.14.11 would have silently made the certificates P-384 (now pinned and tested); #39's red was the downloads.openwrt.org outage already in FOLLOWUPS.md. Owner question: ring or aws-lc-rs (ring).
-- 2026-12-09 — M10.3c4c done, so M10.3. Found: the controller records its own gateway at 127.0.0.1, so `hw-acceptance` would have SSHed into the owner's machine for it (now `--gateway-host`, and `reboot` leaves that node to `local-reboot`, whose job outlives the controller's absence). No owner question but what comes next.

@@ -207,6 +207,22 @@ Goal: adopt the owner's existing nodes read-only and watch them live in a polish
   - [ ] **c UI and guide:** the Internet page's lines (add, order, remove; the AP, the uplink, a Wi-Fi network picked from the AP's scan), the line on the device page, the guide's Internet chapter; e2e.
   - [ ] **d Labs:** the system test with a second ISP behind an AP's port (failover end to end, the upstream's LAN unreachable), the hwsim lab's client and AP on one radio, and `just hw-acceptance`'s ⚠️ check.
 
+## Suggestions from the 2026-12-22 review (unscheduled; the owner picks; D-170)
+
+Most useful first. Each names what the review saw.
+
+1. **The audit log, readable** (M): every login, change, apply and secret view is recorded with its user and address (security.md), but nothing reads the table: no route and no page, only the tests. `GET v1/audit` (admins; filtered by user, action, node and time, paged as events are), a page under Settings, a CSV export, and the entries of a node or a revision linked from its page.
+2. **Services tested through the real transaction tool** (S): `just test-system` writes rendered packages itself, so no test saw `txn` start a service it turns on, which is where the DDNS fault hid. Apply every service render can turn on (ddns, mwan3, miniupnpd, sqm, usteer, https-dns-proxy, the DoT forwarder, Tailscale) with `txn` on both releases, confirm, and roll back.
+3. **A weekly run of the whole CI on `main`** (S): the released binary had six RustSec advisories and an npm one open for up to 13 days, and OpenWrt's packages broke a lab test, and only Dependabot's pull requests showed it. Schedule `audit`, `cargo deny`, `wifi`, `transport`, `agent` and `system`, and open an issue when one fails. Turn on Dependabot alerts in the repository's settings (the owner; they are off).
+4. **Idle and slow HTTP connections end** (S): the connection caps bound them, but nothing times them out, since `axum::serve` sets no timer. An accept loop of our own over hyper-util, with a header read timeout and HTTP/2 keepalive pings, would free the slots of clients that vanished.
+5. **Controller backups that prove they restore** (S): the nightly backup is written but never opened again. Once a month, open the newest one with the stored passphrase, check its database and schema as a restore's staging does, and raise an alert when it fails.
+6. **API tokens and a metrics endpoint** (M): scoped, revocable bearer tokens (security.md has them as "not yet"), then a read-only `GET /metrics` in Prometheus' format. The Home Assistant add-on in the backlog needs tokens too.
+7. **Scheduled applies** (M): review a revision now and apply it in the site's nightly window, with the same checks as the RF optimizer's (nothing unreviewed, every node online, no other job), for changes that restart radios or the WAN.
+8. **Accessibility checks in e2e** (S): ui.md promises keyboard and screen-reader use, and nothing tests it. Run axe-core on each page in both themes and fail on serious findings.
+9. **Container suites that run side by side** (S): `test-agent` takes about 4 minutes a release and `test-dropbear` 1, one release after the other. Two fixed resources stop a parallel run: the zero-touch tests' `172.31.<n>.0/24` networks and iperf3's port 5201. Pick both per run, then split CI's `agent` and `transport` jobs by release, as `system` is.
+10. **Post-quantum SSH to 25.12's nodes** (S, waits on upstream): its dropbear offers `sntrup761x25519-sha512`, which russh has behind `kex-sntrup`, on a pre-release crate. Turn it on once `sntrup-kem` is released. The HTTPS side waits on ring (D-168).
+11. **Steering while the controller is away** (S, the owner's call; revisits D-093): 25.12's current hostapd takes usteer's own transition requests, so a node could steer by itself while its controller is offline. Needs a per-node check of its hostapd and a switch back that sends no client two requests.
+
 ## Backlog (unscheduled; see the open options in DECISIONS.md)
 
 PPSK (O-8) · two-factor sign-in: TOTP, recovery codes and passkeys (D-163; features/security.md) · Home Assistant add-on, NAS templates (O-6 b, c) · DNS query analytics · PWA push notifications · secondary gateways (a second router that takes over from a dead gateway: VRRP, DHCP failover; D-169)

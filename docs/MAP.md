@@ -65,6 +65,7 @@ uniwrt's HTTP API (ARCHITECTURE.md, API): the `/api` routes, RFC 9457 problem+js
 - `src/events.rs`: The events routes, with a session (features/observability.md, Events):
 - `src/feeds.rs`: The package feed mirror (features/lifecycle.md, Offline packages; D-147):
 - `src/feeds_tests.rs`: The feed mirror's routes over the demo, whose upstream never answers: a node's feeds read and planned, the settings saved and in force at once, a refresh refused while off, and the nodes' route serving nothing it doesn't plan.
+- `src/finish.rs`: [`writes`]: a request that changes state runs to its end, even when its client goes away. hyper drops a handler's future with its connection, at whichever `await` it is: a revision would be committed without its audit entry or word to the engine, or a job's targets held for a job that never starts.
 - `src/firmware.rs`: Firmware upgrades (features/lifecycle.md, M7.1a1; D-121):
 - `src/firmware_github.rs`: GitHub releases in the firmware catalog and plans (M7.1a2b, D-122): a node whose source is a GitHub repo (its own, or the site's) is offered the repo's newest releases with an image for it instead of OpenWrt's; its plan names the release's images, flashed as they are.
 - `src/firmware_install.rs`: Installing a prepared upgrade (M7.1c1, D-124): `POST /api/v1/firmware/nodes/{id}/install` ([`UpgradeInstallBody`]), for admins, starts the upgrade job on a managed node and answers 202 with it (`GET /api/v1/jobs/{id}` and the WS hub's `jobs` topic follow it); 409 for a node in observe mode.
@@ -190,6 +191,7 @@ Clients (features/observability.md, Clients): the inventory of every device that
 
 Shared vocabulary of every uniwrt crate: IDs, MAC and IP types, timestamps and the `Clock` trait.
 
+- `src/client_key.rs`: [`client_key`]: what the limits per client count by.
 - `src/clock.rs`: The wall clock as an injected dependency, so time-dependent code is deterministic in tests.
 - `src/id.rs`: Typed integer IDs: one newtype per entity, so a node ID can never be passed as a job ID.
 - `src/lib.rs`: Shared vocabulary of every uniwrt crate: IDs, MAC and IP types, timestamps and the `Clock` trait.
@@ -284,7 +286,7 @@ The engine: an actor per node over its `NodeLink`, the live state of the fleet, 
 - `src/snapshots.rs`: Persisting each node's latest facts ([`FactsRepo`]), so a restarted controller shows them until fresh ones arrive.
 - `src/status.rs`: A node's status (`model::status`) from its link's state and the health of its telemetry.
 - `src/steering/decide.rs`: What steering asks of whom, from a node's facts and usteer's view of a client: pure.
-- `src/steering/mod.rs`: Client steering's transition requests (features/wifi.md, Steering & balancing; D-093): the controller decides band steering and roam suggestions, since 24.10's and 25.12's hostapd refuse usteer 2022.08's own requests (D-091), and sends them through the agent's `btm` op with the MBO fields those releases need.
+- `src/steering/mod.rs`: Client steering's transition requests (features/wifi.md, Steering & balancing; D-093): the controller decides band steering and roam suggestions, since 24.10's hostapd, and 25.12's before its December 2026 packages, refuse usteer 2022.08's own requests (D-091, D-170), and sends them through the agent's `btm` op with the MBO fields they need.
 - `src/steering/task.rs`: The steering task: whom to measure, whom to ask, and the requests in flight.
 - `src/steering/tests.rs`: Client steering over a store and an engine watching two nodes (the lab gateway's capture: client `02:00:00:00:04:00`, with 802.11v, on node 1's 2.4 GHz access point `phy1-ap0` of `uniwrt-lab`, which `phy2-ap0` also broadcasts on 5 GHz), the agent's `btm` and `ubus` ops answered by hand: a strong 2.4 GHz client is asked up a band once the profile's interval has passed, and again only an interval later; a fading one is suggested the access points usteer hears it at clearly better, best first; Off, Conservative's missing roam triggers and a client without 802.11v ask nothing.
 - `src/tailscale/mod.rs`: Tailscale on the gateway (features/network.md, VPN; D-140): the controller keeps the gateway's `tailscaled` to the site, through the agent's `tailscale` op.
@@ -529,7 +531,10 @@ Jobs (ARCHITECTURE.md, Job runner): what the controller does on nodes step by st
 - `src/rollout/mod.rs`: Rolling firmware upgrades (features/lifecycle.md, Firmware; D-015, D-124, D-125): several managed nodes upgraded one at a time by c1's upgrade job each, leaves first and the gateway last; an optional canary (the first node) soaked and checked before the rest; an optional daily window outside which no node starts; pause, resume (a halted rollout retries its failed node), skip a node, cancel.
 - `src/rollout/order.rs`: The order a rollout upgrades its nodes in: leaves first (the most hops from the gateway in the topology every adopted node's facts describe, as an apply goes), the gateway last, the canary first of all (D-125).
 - `src/rollout/tests.rs`: Rollouts over the scripted node of [`crate::testing`]: the adopted node and two more records pinned to the same device, so each upgrade job flashes it again (c1's script), with images from a scripted [`RolloutImages`].
-- `src/runner.rs`: [`Jobs`]: starts jobs, one at a time per target, runs each in its own task, and keeps their history in the store.
+- `src/runner/mod.rs`: [`Jobs`]: starts jobs, one at a time per target, runs each in its own task, and keeps their history in the store.
+- `src/runner/nodes.rs`: The jobs on nodes: adoption, management, backups, wpad, restarts, firmware and packages.
+- `src/runner/reads.rs`: What only reads: discovery, a node's packages and catalog, the gateway to set up and the router this controller runs on.
+- `src/runner/site.rs`: The jobs of the site's configuration (applies, and the draft of an import) and of the gateway's line (WAN and speed tests).
 - `src/speed_test/measure.rs`: What the speed test's script prints, read (pure): the WAN device's byte counters each second while loading, and the ping replies; rates from the counters past the warm-up (TCP's slow start), the median round trip idle and the 90th percentile under load.
 - `src/speed_test/mod.rs`: The speed test (features/wan.md, SQM; D-076): measures the line from the gateway with its own tools (`node-agent/speedtest.sh`: uclient-fetch, ping, the WAN device's counters), so nothing needs installing and observe mode is fine.
 - `src/speed_test/run.rs`: The speed test's run: one login to the gateway, the script once per phase, and the result recorded.
@@ -958,6 +963,7 @@ The `uniwrt` binary: CLI, configuration and composition root; serves the API and
 - `src/tls/listener.rs`: [`TlsListener`]: TLS on top of a TCP listener, as an axum [`Listener`]; [`PlainListener`], the HTTP listener's; and [`Peer`], the client's address that handlers on either listener extract with `ConnectInfo<Peer>`.
 - `src/tls/mod.rs`: HTTPS (features/security.md, TLS; D-039): the controller's local CA and the leaf it signs, kept in the vault, served by rustls on the HTTPS listener and renewed while running.
 - `src/tls/names.rs`: The names the controller's certificate covers ([`Names`]), and where its local CA may sign names at all ([`Permitted`], the CA's name constraints; D-039).
+- `src/tls/slots.rs`: [`Slots`]: the connections the web listeners hold together, capped in all and per client.
 - `src/tls/tests.rs`: [`start`] and the [`Renewer`] over a real vault, on a manual clock.
 - `src/ui/assets.rs`: The asset table: one entry per UI file, each with optional brotli and gzip variants.
 - `src/ui/encoding.rs`: `Accept-Encoding` negotiation (RFC 9110 §12.5.3) over the variants an asset has.
