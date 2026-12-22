@@ -35,9 +35,7 @@ export interface Field {
 
 /** A value as shown: text, a secret (never its reference), or an item's fields. */
 export type Shown =
-  | { kind: "text"; text: string }
-  | { kind: "secret" }
-  | { kind: "fields"; fields: Field[] };
+  { kind: "text"; text: string } | { kind: "secret" } | { kind: "fields"; fields: Field[] };
 
 /** One change, ready to show. */
 export interface Entry {

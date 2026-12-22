@@ -24,9 +24,7 @@ export interface RawEdit {
 
 /** How a merge or removal finds a section: its name, its type's key options, or what it holds. */
 type Selector =
-  | { name: string }
-  | { key: Record<string, string> }
-  | { matching: Record<string, Value> };
+  { name: string } | { key: Record<string, string> } | { matching: Record<string, Value> };
 
 /** The options raw sections set or delete on a section, which may differ when render writes it. */
 interface Touched {

@@ -58,7 +58,7 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 # SSH client (D-003). ring, not aws-lc-rs (deny.toml); no RSA: OpenWrt's dropbear has ed25519
 # host keys, and the rsa crate carries an unfixed timing advisory (D-032).
-russh = { version = "0.65.2", default-features = false, features = ["ring"] }
+russh = { version = "0.66.1", default-features = false, features = ["ring"] }
 scrypt = { version = "0.12.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"

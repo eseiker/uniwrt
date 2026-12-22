@@ -5,15 +5,7 @@
 
 /** The colors a line can take: design tokens (`--color-<token>`). */
 export type ColorToken =
-  | "accent"
-  | "info"
-  | "warn"
-  | "ok"
-  | "crit"
-  | "band-2g"
-  | "band-5g"
-  | "band-6g"
-  | "fg-muted";
+  "accent" | "info" | "warn" | "ok" | "crit" | "band-2g" | "band-5g" | "band-6g" | "fg-muted";
 
 /** The order lines take colors in when nothing else decides. */
 export const SERIES_COLORS: readonly ColorToken[] = [

@@ -58,9 +58,7 @@ export function filterOf(filter: NotifierFilter, nodeName: (id: NodeId) => strin
 }
 
 export type Delivery =
-  | { state: "none" }
-  | { state: "ok"; at: number }
-  | { state: "failed"; at: number; why: string };
+  { state: "none" } | { state: "ok"; at: number } | { state: "failed"; at: number; why: string };
 
 /** The latest delivery: none yet, a success, or a failure with why. */
 export function deliveryOf(status: DeliveryStatus): Delivery {

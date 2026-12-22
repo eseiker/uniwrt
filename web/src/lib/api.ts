@@ -186,15 +186,15 @@ export function errorText(error: unknown): string | undefined {
 
 let sessionEnded: (() => void) | undefined;
 
-/**
- * Called when a request that needs a session gets 401: the session expired or was revoked. The
- * app answers by showing the sign-in screen. Returns a function that removes the handler.
- */
 /** Tells the app the session ended (a socket the server closed with 4401). */
 export function endSession() {
   sessionEnded?.();
 }
 
+/**
+ * Called when a request that needs a session gets 401: the session expired or was revoked. The
+ * app answers by showing the sign-in screen. Returns a function that removes the handler.
+ */
 export function onSessionEnded(handler: () => void): () => void {
   sessionEnded = handler;
   return () => {
@@ -382,10 +382,10 @@ export function alertParams(filter: AlertFilter): URLSearchParams {
   return params;
 }
 
-/** The typed API client; components reach the server only through this (CONVENTIONS.md). */
 /** The local CA's certificate, as a plain link downloads it (public: needed before a login). */
 export const CA_URL = "/api/v1/tls/ca.crt";
 
+/** The typed API client; components reach the server only through this (CONVENTIONS.md). */
 export const api = {
   health: (signal?: AbortSignal) => request<Health>("/health", { signal }),
   /** What the HTTPS certificate covers and the local CA's fingerprint (public). */
