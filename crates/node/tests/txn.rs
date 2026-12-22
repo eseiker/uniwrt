@@ -567,6 +567,37 @@ async fn a_rollback_that_cannot_restore_keeps_its_snapshot_and_tries_again() {
     wait_until(&session, "dnsmasq runs again", DNSMASQ_ON).await;
 }
 
+/// 24.10's ddns-scripts forks its updaters from the init script rather than through procd: the
+/// tool's lock must not go with them, or confirm and the timer's rollback would wait for good.
+#[tokio::test]
+#[ignore = "needs an OpenWrt container booted with procd: just test-agent"]
+async fn a_daemon_that_a_service_forks_does_not_hold_the_lock() {
+    let session = managed().await;
+    let service = r"printf '%s\n' '#!/bin/sh /etc/rc.common' 'START=95' 'start() { sleep 97 & }' \
+        'stop() { kill $(pgrep -f [s]leep.97); }' >/etc/init.d/uw_forks
+        chmod 755 /etc/init.d/uw_forks";
+    assert!(shell_ok(&session, service).await);
+
+    let id = TxnId::new("forks").unwrap();
+    exec(&session, &txn::stage(&id, [("uw_forks", true)]).unwrap())
+        .await
+        .unwrap();
+    exec(&session, &txn::check(&id)).await.unwrap();
+    exec(&session, &txn::apply(&id, Duration::from_secs(60)))
+        .await
+        .unwrap();
+    wait_state(&session, OpenState::Applied).await;
+    let runs = shell_ok(&session, "pgrep -f '[s]leep 97'").await;
+    let confirmed =
+        tokio::time::timeout(Duration::from_secs(10), exec(&session, &txn::confirm(&id))).await;
+    // Gone before the asserts: the other tests need the lock too.
+    let gone = "/etc/init.d/uw_forks stop; /etc/init.d/uw_forks disable; rm /etc/init.d/uw_forks";
+    assert!(shell_ok(&session, gone).await);
+    assert!(runs, "the daemon runs once the transaction is applied");
+    confirmed.expect("the lock is free").unwrap();
+    assert_eq!(status(&session).await.open, None);
+}
+
 /// Last: it restarts the container, after which only `docker exec` reaches it.
 #[tokio::test]
 #[ignore = "needs an OpenWrt container booted with procd: just test-agent"]
@@ -576,6 +607,8 @@ async fn the_guard_rolls_back_an_open_transaction_at_boot() {
     let id = TxnId::new("boot").unwrap();
     let system = begin(&session, &id, Duration::from_secs(600)).await;
     wait_state(&session, OpenState::Applied).await;
+    // A snapshot that a power cut left behind.
+    assert!(shell_ok(&session, "mkdir -p /etc/uniwrt/journal/orphan/config").await);
     session.close().await;
 
     let docker = |args: &[&str]| Process::new("docker").args(args).output().unwrap();
@@ -602,6 +635,8 @@ async fn the_guard_rolls_back_an_open_transaction_at_boot() {
             .status
             .success()
     );
+    let snapshots = String::from_utf8(inside("ls -d /etc/uniwrt/journal/*/").stdout).unwrap();
+    assert_eq!(snapshots, "", "no snapshot stays on the flash");
     let restored = String::from_utf8(inside("cat /etc/config/system").stdout).unwrap();
     assert_eq!(restored, system);
     let start = Instant::now();

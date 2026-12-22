@@ -179,8 +179,11 @@ install_package() {
 	cat "$2" >"$target.uniwrt" && mv "$target.uniwrt" "$target"
 }
 
+# Runs a service's init script without the lock's descriptor: a daemon it forks itself rather than
+# through procd (24.10's ddns-scripts) would hold the lock for as long as it runs, and neither
+# confirm nor the timer's rollback would ever get it.
 service() {
-	"/etc/init.d/$1" "$2" >/dev/null 2>&1
+	"/etc/init.d/$1" "$2" >/dev/null 2>&1 9>&-
 }
 
 # Lines "<name> on|off" of file $1 whose state is $2.
@@ -196,7 +199,7 @@ finished() {
 }
 
 reload_all() {
-	reload_config
+	reload_config 9>&-
 	sleep $TRIGGER_S
 }
 
@@ -219,8 +222,8 @@ quiet() {
 restart_radios() {
 	[ -f "$1/radios" ] && command -v wifi >/dev/null || return 0
 	while read -r radio; do
-		wifi down "$radio"
-		wifi up "$radio"
+		wifi down "$radio" 9>&-
+		wifi up "$radio" 9>&-
 	done <"$1/radios"
 }
 
@@ -282,7 +285,7 @@ stop_off() {
 
 # Asks procd for the instances start_service declares: none once nothing is open.
 guard() {
-	"$GUARD" start >/dev/null 2>&1
+	"$GUARD" start >/dev/null 2>&1 9>&-
 }
 
 # Rolls back the transaction $1 that apply could not finish, and fails with code $2.
@@ -567,17 +570,26 @@ cmd_reload() {
 	put_file "$JOURNAL/$1/state" applied
 }
 
-# At boot, from the guard: an open transaction was never confirmed.
+# At boot, from the guard: an open transaction was never confirmed, unless the power went while
+# confirm was ending it. Snapshots a power cut left behind go: they hold secrets and take flash.
 cmd_boot() {
-	id=$(open_id)
-	[ -n "$id" ] || exit 0
+	[ -d "$JOURNAL" ] || exit 0
 	lock
-	if [ "$(state_of "$id")" = confirmed ]; then
+	id=$(open_id)
+	if [ -n "$id" ] && [ "$(state_of "$id")" = confirmed ]; then
+		finished "$id" confirmed null
 		rm -f "$JOURNAL/current"
-		exit 0
+	elif [ -n "$id" ]; then
+		logger -t uniwrt-txn "transaction $id was open at boot: rolling back"
+		roll_back "$id" boot at_boot
 	fi
-	logger -t uniwrt-txn "transaction $id was open at boot: rolling back"
-	roll_back "$id" boot at_boot
+	# Still open where a package couldn't be restored: the timer needs that snapshot.
+	id=$(open_id)
+	for dir in "$JOURNAL"/*/; do
+		dir=${dir%/}
+		[ -d "$dir" ] && [ "${dir##*/}" != "$id" ] && rm -rf "$dir"
+	done
+	exit 0
 }
 
 # Installs the tool, the guard and the interface hook from a checked copy of the footprint in $1.
