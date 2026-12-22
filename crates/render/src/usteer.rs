@@ -24,7 +24,7 @@ pub(crate) const REQUIRES: Requirement = Requirement {
 
 /// The thresholds of a profile, as usteer names them: signals in dBm (negative), 0 for off.
 /// The controller sends band steering's and roam suggestions' transition requests itself
-/// (D-093: 24.10's and 25.12's hostapd refuse usteer 2022.08's, which lack the MBO fields), so
+/// (D-093: a node's hostapd may refuse usteer 2022.08's, which lack the MBO fields; D-170), so
 /// usteer's own are off everywhere (`band_steering_interval`, `roam_scan_snr` and
 /// `roam_trigger_snr` 0) and usteer keeps what it does without them: Aggressive's refusals,
 /// minimum signal and load kicks. `signal_diff_threshold` is the margin a better candidate

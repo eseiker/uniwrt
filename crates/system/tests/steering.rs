@@ -6,8 +6,10 @@
 //! (`get_client_info`, as the controller's steering reads it). On a, the working tree's agent, subscribed to `usteer` and
 //! `hostapd`, pushes what steering does to client c (the steering timeline): a transition
 //! request's answer, and a signal kick under a minimum above c's signal, which takes c from the
-//! disconnect that follows. hostapd refuses a transition request without the MBO fields, as
-//! usteer 2022.08 sends them, on both releases (features/wifi.md, Steering & balancing).
+//! disconnect that follows. Whether hostapd takes a transition request without the MBO fields,
+//! as usteer 2022.08 sends them, isn't checked: it depends on the feed's hostapd (25.12's takes it
+//! since December 2026; D-170), and usteer is rendered to send none (`roam_trigger_snr` and
+//! `band_steering_interval` 0, read back below).
 //! The lab ends as it was: c back on a, usteer removed, since it would take over the neighbor
 //! lists the other tests check. Needs the internet through Docker's bridge.
 
@@ -104,22 +106,6 @@ fn client_info_places_the_client(node: &Node) {
     );
 }
 
-/// A transition request to `CLIENT` at `iface`, towards `node`'s other access points: with the
-/// MBO fields (`mbo`), or as usteer 2022.08 sends it. Whether hostapd sent it.
-fn transition_request(node: &Node, iface: &str, mbo: bool) -> bool {
-    let script = r#"set -e
-o="hostapd.$1"
-nr=$(for other in $(ubus list 'hostapd.*'); do
-  [ "$other" = "$o" ] || ubus call "$other" rrm_nr_get_own | jsonfilter -e '@.value[2]'
-done | head -n1)
-extra=''
-[ "$3" = mbo ] && extra=',"mbo_reason":0,"cell_pref":255,"reassoc_delay":0'
-ubus call "$o" bss_transition_request \
-  "{\"addr\":\"$2\",\"dialog_token\":1,\"validity_period\":100,\"neighbors\":[\"$nr\"]$extra}""#;
-    node.run(script, &[iface, CLIENT, if mbo { "mbo" } else { "-" }], &[])
-        .ok
-}
-
 /// What the agent on `node` pushes while usteer steers `CLIENT` at `iface`: a transition
 /// request's answer, then a signal kick.
 fn steered(node: &Node, iface: &str) -> Vec<SteerEvent> {
@@ -158,13 +144,6 @@ fn steered(node: &Node, iface: &str) -> Vec<SteerEvent> {
 /// Steering's pushes on `node`, which serves client c; c is back on it at the end.
 fn steering_is_reported(node: &Node) {
     let iface = serving(node).expect("a serves client c");
-    // usteer 2022.08's request, without the MBO fields: hostapd refuses it on both releases.
-    assert!(
-        !transition_request(node, &iface, false),
-        "{}: hostapd took a transition request without the MBO fields: usteer's requests \
-         reach clients now (update features/wifi.md, Steering & balancing)",
-        node.container
-    );
     let pushed = steered(node, &iface);
     let actions: Vec<_> = pushed.iter().map(|steer| steer.action).collect();
     assert!(
@@ -261,6 +240,12 @@ fn rendered_usteer_steers_the_lab_ssid_and_hears_the_other_node() {
         let config = ubus(node, "get_config");
         assert_eq!(
             config["roam_trigger_snr"], 0,
+            "{}: {config}",
+            node.container
+        );
+        // Transition requests are the controller's alone (D-093): a client gets no second one.
+        assert_eq!(
+            config["band_steering_interval"], 0,
             "{}: {config}",
             node.container
         );

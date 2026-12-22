@@ -1,7 +1,7 @@
 //! Client steering's transition requests (features/wifi.md, Steering & balancing; D-093): the
-//! controller decides band steering and roam suggestions, since 24.10's and 25.12's hostapd
-//! refuse usteer 2022.08's own requests (D-091), and sends them through the agent's `btm` op
-//! with the MBO fields those releases need.
+//! controller decides band steering and roam suggestions, since 24.10's hostapd,
+//! and 25.12's before its December 2026 packages, refuse usteer 2022.08's own requests (D-091,
+//! D-170), and sends them through the agent's `btm` op with the MBO fields they need.
 //!
 //! Every `tick_every`, on each node where usteer runs ([`SiteConfig::steers`]), online and not
 //! held by a job, the clients of the steered SSIDs that have 802.11v (the node's hostapd too)
