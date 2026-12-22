@@ -176,8 +176,11 @@ pub(crate) async fn login(
         None
     };
     let (user, hash) = credentials.unzip();
-    if !api.passwords().verify(password, hash).await? {
-        api.limiter().failed(client.ip, &username);
+    let right = api
+        .passwords()
+        .verify(api.limiter(), (client.ip, &username), password, hash)
+        .await?;
+    if !right {
         let name = username.chars().take(64).collect::<String>();
         warn!(username = %name, ip = %client.ip, "failed login");
         audit(
@@ -197,7 +200,6 @@ pub(crate) async fn login(
             "verified a password without a user".to_owned(),
         ));
     };
-    api.limiter().succeeded(&username);
     audit(&api, AuditAction::Login, Some(&user), None, &client).await?;
     info!(username = %user.username, ip = %client.ip, "login");
     // Logins are rare: a good moment to drop the sessions that ended.

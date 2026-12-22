@@ -17,6 +17,7 @@ use std::{
 };
 
 use tokio::time::Instant;
+use uniwrt_core::client_key;
 
 const CLIENT_WINDOW: Duration = Duration::from_mins(15);
 const CLIENT_FAILURES: usize = 10;
@@ -56,7 +57,7 @@ impl LoginLimiter {
     pub(crate) fn wait(&self, ip: IpAddr, username: &str) -> Option<Duration> {
         let now = Instant::now();
         let mut state = self.lock();
-        let client = state.clients.get_mut(&key(ip)).and_then(|failures| {
+        let client = state.clients.get_mut(&client_key(ip)).and_then(|failures| {
             while failures
                 .front()
                 .is_some_and(|at| now - *at >= CLIENT_WINDOW)
@@ -75,10 +76,10 @@ impl LoginLimiter {
     pub(crate) fn failed(&self, ip: IpAddr, username: &str) {
         let now = Instant::now();
         let mut state = self.lock();
-        if state.clients.len() >= MAX_TRACKED && !state.clients.contains_key(&key(ip)) {
+        if state.clients.len() >= MAX_TRACKED && !state.clients.contains_key(&client_key(ip)) {
             evict(&mut state.clients, |failures| failures.back().copied());
         }
-        let failures = state.clients.entry(key(ip)).or_default();
+        let failures = state.clients.entry(client_key(ip)).or_default();
         failures.push_back(now);
         if failures.len() > CLIENT_FAILURES {
             failures.pop_front();
@@ -101,14 +102,6 @@ impl LoginLimiter {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// Clients by address, IPv6 ones by their /64 (IPv4-mapped addresses as IPv4).
-fn key(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
-        IpAddr::V6(ip) => IpAddr::V6((u128::from(ip) & !u128::from(u64::MAX)).into()),
-        ip @ IpAddr::V4(_) => ip,
     }
 }
 

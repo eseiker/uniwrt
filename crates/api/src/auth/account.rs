@@ -47,8 +47,11 @@ pub(crate) async fn change_password(
         .credentials(&user.username)
         .await?
         .map(|(_, hash)| hash);
-    if !api.passwords().verify(old, hash).await? {
-        api.limiter().failed(client.ip, &user.username);
+    let right = api
+        .passwords()
+        .verify(api.limiter(), (client.ip, &user.username), old, hash)
+        .await?;
+    if !right {
         warn!(username = %user.username, ip = %client.ip, "a password change with a wrong current password");
         audit(
             &api,
@@ -59,7 +62,6 @@ pub(crate) async fn change_password(
         .await?;
         return Err(ApiError::BadRequest(WRONG.to_owned()));
     }
-    api.limiter().succeeded(&user.username);
     let change = UserChange {
         role: None,
         password_hash: Some(api.passwords().hash(new).await?),

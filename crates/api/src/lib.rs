@@ -115,7 +115,8 @@
 //! - **Invariants:** state-changing requests need `X-Uniwrt-Csrf: 1` and, when they send one, our
 //!   `Origin` ([`security`]); roles are enforced at the router (`auth::roles`): a session
 //!   everywhere but the public routes, admins for every write but shared view preferences and
-//!   for the reads that hold secrets. API responses are never cached. Errors never leak internals: a 500
+//!   for the reads that hold secrets. Writes run to their end even when the client goes away
+//!   ([`finish`]). API responses are never cached. Errors never leak internals: a 500
 //!   says to read the log, which has the cause. Passwords and tokens are zeroized and never logged.
 //! - **Dependencies:** `uniwrt-core`, `uniwrt-model` (with `ts`), `uniwrt-store`, `uniwrt-engine`
 //!   (`Fleet`, its events, `Alerts`, `Notify`), `uniwrt-events` (the built-in alert rules),
@@ -152,6 +153,7 @@ mod doctor;
 mod drift;
 mod events;
 mod feeds;
+mod finish;
 mod firmware;
 mod firmware_github;
 mod firmware_install;
@@ -381,6 +383,7 @@ pub fn router(api: Api) -> Router {
         .method_not_allowed_fallback(problem::method_not_allowed)
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::map_response(security::no_store))
+        .layer(middleware::from_fn(finish::writes))
         .with_state(api)
 }
 

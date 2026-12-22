@@ -58,14 +58,18 @@ pub(crate) async fn no_store(mut response: Response) -> Response {
     response
 }
 
+/// Whether requests of `method` change no state. CONNECT opens `WebSocket`s over HTTP/2 (RFC 8441),
+/// like the GET upgrade over HTTP/1.1: only the WS hub accepts it, and it checks `Origin` itself.
+pub(crate) fn reads(method: &Method) -> bool {
+    matches!(
+        *method,
+        Method::GET | Method::HEAD | Method::OPTIONS | Method::CONNECT
+    )
+}
+
 /// Refuses state-changing requests without the CSRF header or from another origin.
 pub(crate) async fn csrf(request: Request, next: Next) -> Result<Response, ApiError> {
-    // CONNECT opens WebSockets over HTTP/2 (RFC 8441), like the GET upgrade over HTTP/1.1:
-    // only the WS hub accepts it, and it checks `Origin` itself.
-    if matches!(
-        *request.method(),
-        Method::GET | Method::HEAD | Method::OPTIONS | Method::CONNECT
-    ) {
+    if reads(request.method()) {
         return Ok(next.run(request).await);
     }
     let headers = request.headers();

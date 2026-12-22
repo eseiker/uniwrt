@@ -19,6 +19,7 @@ use axum::{
 };
 use tokio::time::Instant;
 use tracing::{info, warn};
+use uniwrt_core::client_key;
 use uniwrt_model::{
     job::JobState,
     user::{AuditAction, AuditEntry},
@@ -152,7 +153,7 @@ impl HelloLimiter {
     pub(crate) fn hit(&self, ip: IpAddr) -> Option<Duration> {
         let now = Instant::now();
         let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
-        if clients.len() >= MAX_TRACKED && !clients.contains_key(&key(ip)) {
+        if clients.len() >= MAX_TRACKED && !clients.contains_key(&client_key(ip)) {
             clients.retain(|_, seen| {
                 seen.back()
                     .is_some_and(|last| now.saturating_duration_since(*last) < WINDOW)
@@ -167,7 +168,7 @@ impl HelloLimiter {
                 }
             }
         }
-        let seen = clients.entry(key(ip)).or_default();
+        let seen = clients.entry(client_key(ip)).or_default();
         while seen
             .front()
             .is_some_and(|first| now.saturating_duration_since(*first) >= WINDOW)
@@ -180,17 +181,5 @@ impl HelloLimiter {
         }
         seen.push_back(now);
         None
-    }
-}
-
-/// IPv6 clients count per /64.
-fn key(ip: IpAddr) -> IpAddr {
-    match ip {
-        IpAddr::V4(_) => ip,
-        IpAddr::V6(v6) => {
-            let mut octets = v6.octets();
-            octets[8..].fill(0);
-            IpAddr::from(octets)
-        }
     }
 }

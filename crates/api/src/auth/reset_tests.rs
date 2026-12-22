@@ -6,7 +6,10 @@ use uniwrt_store::{AuditRepo as _, NewSession, SessionRepo as _, Store, UserRepo
 use zeroize::Zeroizing;
 
 use super::{ALPHABET, ResetError, generate, reset_admin};
-use crate::auth::password::{PasswordCost, Passwords};
+use crate::auth::{
+    limit::LoginLimiter,
+    password::{PasswordCost, Passwords},
+};
 
 const AT: Timestamp = Timestamp::from_unix_secs(1_793_318_400);
 
@@ -58,9 +61,15 @@ async fn the_only_admin_gets_a_new_password_and_loses_their_sessions() {
     assert_eq!(reset.username, "admin");
     let (_, hash) = store.credentials("admin").await.unwrap().unwrap();
     let passwords = Passwords::new(PasswordCost::CHEAPEST).unwrap();
+    let who = ("192.168.1.20".parse().unwrap(), "admin");
     assert!(
         passwords
-            .verify(reset.password.clone(), Some(hash))
+            .verify(
+                &LoginLimiter::default(),
+                who,
+                reset.password.clone(),
+                Some(hash)
+            )
             .await
             .unwrap()
     );

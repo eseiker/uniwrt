@@ -169,10 +169,9 @@ pub(crate) async fn back_up(
         api.vault()?.clone(),
         api.build().version,
     );
-    // Its own task: a closed connection doesn't cut a backup short.
-    let taken = tokio::spawn(async move { dirs.run(&store, &vault, version).await })
+    let taken = dirs
+        .run(&store, &vault, version)
         .await
-        .map_err(|_| ApiError::Internal("the backup's task ended".to_owned()))?
         .map_err(|err| match err {
             uniwrt_store::Error::NotFound { .. } => {
                 ApiError::Conflict("Set the backup passphrase first".to_owned())

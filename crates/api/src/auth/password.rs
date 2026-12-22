@@ -2,16 +2,17 @@
 //! pool, at most [`CONCURRENT`] at once so that a burst of logins cannot exhaust a small
 //! controller's memory (each takes [`PasswordCost::memory_kib`]).
 
-use std::sync::Arc;
+use std::{net::IpAddr, sync::Arc};
 
 use argon2::{
     Algorithm, Argon2, Params, Version,
     password_hash::{PasswordHasher as _, PasswordVerifier as _},
 };
 use ring::rand::{SecureRandom as _, SystemRandom};
-use tokio::sync::{OnceCell, Semaphore};
+use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 use zeroize::Zeroizing;
 
+use super::limit::LoginLimiter;
 use crate::ApiError;
 
 /// Hashes computed at once, at most.
@@ -50,7 +51,7 @@ impl PasswordCost {
 /// Hashes and verifies passwords.
 pub(crate) struct Passwords {
     argon2: Arc<Argon2<'static>>,
-    permits: Semaphore,
+    permits: Arc<Semaphore>,
     /// A hash verified when the user does not exist, so that answers take as long either way.
     dummy: OnceCell<String>,
 }
@@ -61,7 +62,7 @@ impl Passwords {
             .map_err(|err| ApiError::Internal(format!("bad Argon2 parameters: {err}")))?;
         Ok(Self {
             argon2: Arc::new(Argon2::new(Algorithm::Argon2id, Version::V0x13, params)),
-            permits: Semaphore::new(CONCURRENT),
+            permits: Arc::new(Semaphore::new(CONCURRENT)),
             dummy: OnceCell::new(),
         })
     }
@@ -94,10 +95,15 @@ impl Passwords {
         .await
     }
 
-    /// Whether `password` matches `hash`; with no hash (an unknown user), a dummy is checked
-    /// instead and the answer is no.
+    /// Whether `password` is the one of `username`, whose hash is `hash`; with no hash (an unknown
+    /// user), a dummy is checked instead and the answer is no. `limiter` counts the outcome for
+    /// `ip` and the username, and is asked again once it is this check's turn: of a burst of
+    /// guesses sent at once, those still queued when the limit is reached are refused (429), so
+    /// no more than [`CONCURRENT`] − 1 go past it.
     pub(crate) async fn verify(
         &self,
+        limiter: &LoginLimiter,
+        (ip, username): (IpAddr, &str),
         password: Zeroizing<String>,
         hash: Option<String>,
     ) -> Result<bool, ApiError> {
@@ -106,28 +112,52 @@ impl Passwords {
         } else {
             (self.dummy().await?.clone(), false)
         };
+        let permit = self.permit().await?;
+        if let Some(wait) = limiter.wait(ip, username) {
+            return Err(ApiError::TooManyRequests(wait));
+        }
         // The hash's own parameters apply, so hashes made at an older cost still verify.
         let argon2 = Arc::clone(&self.argon2);
-        let matches = self
-            .blocking(move || {
-                Ok(argon2
-                    .verify_password(password.as_bytes(), hash.as_str())
-                    .is_ok())
-            })
-            .await?;
-        Ok(known && matches)
+        let (matches, permit) = Self::with(permit, move || {
+            Ok(argon2
+                .verify_password(password.as_bytes(), hash.as_str())
+                .is_ok())
+        })
+        .await?;
+        let right = known && matches;
+        if right {
+            limiter.succeeded(username);
+        } else {
+            limiter.failed(ip, username);
+        }
+        // Counted before the next check gets its turn.
+        drop(permit);
+        Ok(right)
+    }
+
+    /// A turn at the hasher.
+    async fn permit(&self) -> Result<OwnedSemaphorePermit, ApiError> {
+        Arc::clone(&self.permits)
+            .acquire_owned()
+            .await
+            .map_err(|_| ApiError::Internal("the password hasher is closed".to_owned()))
     }
 
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
     ) -> Result<T, ApiError> {
-        let _permit = self
-            .permits
-            .acquire()
-            .await
-            .map_err(|_| ApiError::Internal("the password hasher is closed".to_owned()))?;
-        tokio::task::spawn_blocking(work)
+        let permit = self.permit().await?;
+        Self::with(permit, work).await.map(|(done, _)| done)
+    }
+
+    /// Runs `work` on the blocking pool and gives `permit` back with its result. The work holds
+    /// the permit: a caller that goes away doesn't free the turn while the hash still runs.
+    async fn with<T: Send + 'static>(
+        permit: OwnedSemaphorePermit,
+        work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+    ) -> Result<(T, OwnedSemaphorePermit), ApiError> {
+        tokio::task::spawn_blocking(move || work().map(|done| (done, permit)))
             .await
             .map_err(|err| ApiError::Internal(format!("password hashing failed: {err}")))?
     }
@@ -168,10 +198,23 @@ pub(crate) fn username(name: &str) -> Result<String, ApiError> {
 mod tests {
     use zeroize::Zeroizing;
 
-    use super::{PasswordCost, Passwords, check_new, username};
+    use super::{LoginLimiter, PasswordCost, Passwords, check_new, username};
 
     fn secret(text: &str) -> Zeroizing<String> {
         Zeroizing::new(text.to_owned())
+    }
+
+    async fn verifies(passwords: &Passwords, password: &str, hash: Option<&str>) -> bool {
+        let who = ("192.168.1.20".parse().unwrap(), "admin");
+        passwords
+            .verify(
+                &LoginLimiter::default(),
+                who,
+                secret(password),
+                hash.map(str::to_owned),
+            )
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
@@ -179,30 +222,10 @@ mod tests {
         let passwords = Passwords::new(PasswordCost::CHEAPEST).unwrap();
         let hash = passwords.hash(secret("correct horse")).await.unwrap();
         assert!(hash.starts_with("$argon2id$v=19$m=8,t=1,p=1$"), "{hash}");
-        assert!(
-            passwords
-                .verify(secret("correct horse"), Some(hash.clone()))
-                .await
-                .unwrap()
-        );
-        assert!(
-            !passwords
-                .verify(secret("wrong horse"), Some(hash.clone()))
-                .await
-                .unwrap()
-        );
-        assert!(
-            !passwords
-                .verify(secret("correct horse"), None)
-                .await
-                .unwrap()
-        );
-        assert!(
-            !passwords
-                .verify(secret("x"), Some("not a hash".into()))
-                .await
-                .unwrap()
-        );
+        assert!(verifies(&passwords, "correct horse", Some(&hash)).await);
+        assert!(!verifies(&passwords, "wrong horse", Some(&hash)).await);
+        assert!(!verifies(&passwords, "correct horse", None).await);
+        assert!(!verifies(&passwords, "x", Some("not a hash")).await);
         assert_ne!(
             passwords.hash(secret("correct horse")).await.unwrap(),
             hash,
@@ -216,12 +239,7 @@ mod tests {
         })
         .unwrap();
         let hash = stronger.hash(secret("correct horse")).await.unwrap();
-        assert!(
-            passwords
-                .verify(secret("correct horse"), Some(hash))
-                .await
-                .unwrap()
-        );
+        assert!(verifies(&passwords, "correct horse", Some(&hash)).await);
     }
 
     #[test]

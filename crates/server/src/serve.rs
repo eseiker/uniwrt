@@ -54,6 +54,7 @@ use crate::{
     tls::{
         self,
         listener::{Peer, PlainListener, TlsListener},
+        slots::Slots,
     },
     ui::{self, Source},
 };
@@ -311,6 +312,7 @@ async fn listen(
         args.https_listen.port(),
         args.trusted_proxies.clone(),
     );
+    let slots = Slots::new(args.trusted_proxies.clone());
     let (drain, draining) = watch::channel(false);
     // Draining waits for HTTP requests only; WebSockets are told to go.
     let mut closing = draining.clone();
@@ -321,11 +323,11 @@ async fn listen(
     });
     let servers = vec![
         https_server(
-            TlsListener::new(https, tls.server_config()?)?,
+            TlsListener::new(https, tls.server_config()?, slots.clone())?,
             http::https(app),
             draining.clone(),
         ),
-        http_server(http, plain, draining),
+        http_server(PlainListener(http, slots), plain, draining),
     ];
     Ok(serve_until(servers, &drain, stop, DRAIN_TIMEOUT).await?)
 }
@@ -349,7 +351,6 @@ fn asu(url: &str, state_dir: &Path) -> anyhow::Result<Option<uniwrt_firmware::As
         .with_context(|| format!("cannot use the ASU at {url}"))
 }
 
-/// The fleet: the simulated one in demo mode, else the adopted nodes.
 /// The API over the running fleet; demo mode's admin, or a reminder to finish setup.
 async fn start_api(
     args: &ServeArgs,
@@ -569,8 +570,7 @@ fn https_server(listener: TlsListener, app: Router, draining: watch::Receiver<bo
     )
 }
 
-fn http_server(listener: TcpListener, app: Router, draining: watch::Receiver<bool>) -> Server {
-    let listener = PlainListener(listener);
+fn http_server(listener: PlainListener, app: Router, draining: watch::Receiver<bool>) -> Server {
     let service = app.into_make_service_with_connect_info::<Peer>();
     Box::pin(
         axum::serve(listener, service)
@@ -634,7 +634,11 @@ mod tests {
     use super::{http_server, https_server, serve_until};
     use crate::{
         http::{self, test_api},
-        tls::{Tls, listener::TlsListener},
+        tls::{
+            Tls,
+            listener::{PlainListener, TlsListener},
+            slots::Slots,
+        },
         ui::EMBEDDED,
     };
 
@@ -650,6 +654,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = mpsc::channel(2);
         let (drain_tx, draining) = watch::channel(false);
+        let listener = PlainListener(listener, Slots::new(Vec::new()));
         let servers = vec![http_server(listener, app, draining)];
         let server = tokio::spawn(async move { serve_until(servers, &drain_tx, rx, drain).await });
         (addr, tx, server)
@@ -716,14 +721,15 @@ mod tests {
         let (_dir, api) = test_api().await;
         let app = http::router(&EMBEDDED, api);
         let plain = http::plain::router(app.clone(), 8443, Vec::new());
+        let slots = Slots::new(Vec::new());
         let (drain_tx, draining) = watch::channel(false);
         let servers = vec![
             https_server(
-                TlsListener::new(https, tls.server_config().unwrap()).unwrap(),
+                TlsListener::new(https, tls.server_config().unwrap(), slots.clone()).unwrap(),
                 http::https(app),
                 draining.clone(),
             ),
-            http_server(http, plain, draining),
+            http_server(PlainListener(http, slots), plain, draining),
         ];
         let (stop, rx) = mpsc::channel(2);
         let server = tokio::spawn(async move {

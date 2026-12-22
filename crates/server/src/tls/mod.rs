@@ -9,6 +9,7 @@
 mod issue;
 pub(crate) mod listener;
 pub(crate) mod names;
+pub(crate) mod slots;
 
 use std::{
     fmt,

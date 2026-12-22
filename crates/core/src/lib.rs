@@ -15,11 +15,13 @@
 //! - **Tests:** unit and property tests (`proptest`) next to each type; `cargo nextest run -p
 //!   uniwrt-core`.
 
+mod client_key;
 mod clock;
 mod id;
 mod mac;
 mod time;
 
+pub use client_key::client_key;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use id::{
     AlertId, BackupId, EventId, FloorId, JobId, LogId, NodeId, NotifierId, RevisionId, RolloutId,

@@ -9,6 +9,7 @@ use axum::{
     http::{Request, StatusCode, header},
     response::Response,
 };
+use futures_util::future::join_all;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uniwrt_core::{ManualClock, Timestamp};
@@ -19,7 +20,7 @@ use uniwrt_store::{AuditRepo as _, Store};
 
 use crate::{
     Client, SETUP_WINDOW,
-    auth::session::IDLE,
+    auth::{password::CONCURRENT, session::IDLE},
     router,
     testing::{self, PASSWORD},
 };
@@ -312,6 +313,27 @@ async fn repeated_failures_make_the_username_wait() {
     let res = h.login("admin", PASSWORD).await;
     assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(res.headers()[header::RETRY_AFTER], "60");
+}
+
+/// Guesses sent at once all pass the first look at the limiter: those that wait for the hasher
+/// are looked at again on their turn.
+#[tokio::test]
+async fn a_burst_of_guesses_is_held_to_the_same_limit() {
+    let h = harness().await;
+    h.set_up().await;
+    let burst = (0..40).map(|_| h.login("admin", "wrong password!"));
+    let statuses: Vec<_> = join_all(burst).await.iter().map(Response::status).collect();
+    let checked = statuses
+        .iter()
+        .filter(|status| **status == StatusCode::UNAUTHORIZED)
+        .count();
+    let refused = statuses
+        .iter()
+        .filter(|status| **status == StatusCode::TOO_MANY_REQUESTS)
+        .count();
+    assert_eq!(checked + refused, 40, "{statuses:?}");
+    // Five are free; the hasher's other turn may be at work as the fifth is counted.
+    assert!((5..=5 + CONCURRENT - 1).contains(&checked), "{checked}");
 }
 
 #[tokio::test]

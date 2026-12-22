@@ -3,7 +3,8 @@
 //! with `ConnectInfo<Peer>`.
 //!
 //! Handshakes run in tasks of their own, at most [`MAX_HANDSHAKES`] at once and each for at most
-//! [`HANDSHAKE_TIMEOUT`], so a slow or silent client never holds up the others.
+//! [`HANDSHAKE_TIMEOUT`], so a slow or silent client never holds up the others. Every connection
+//! holds one of the [`Slots`] both listeners share, from before its handshake until it closes.
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -20,6 +21,8 @@ use tokio::{
 };
 use tokio_rustls::{TlsAcceptor, server::TlsStream};
 use tracing::debug;
+
+use super::slots::{Held, Slot, Slots};
 
 pub(crate) const MAX_HANDSHAKES: usize = 128;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -41,15 +44,15 @@ impl Connected<IncomingStream<'_, PlainListener>> for Peer {
 }
 
 /// Plain TCP, with `TCP_NODELAY` on every connection.
-pub(crate) struct PlainListener(pub(crate) TcpListener);
+pub(crate) struct PlainListener(pub(crate) TcpListener, pub(crate) Slots);
 
 impl Listener for PlainListener {
-    type Io = TcpStream;
+    type Io = Held<TcpStream>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        let (stream, peer) = accept_tcp(&self.0).await;
-        (stream, peer)
+        let (stream, slot, peer) = accept_tcp(&self.0, &self.1).await;
+        (Held::new(stream, slot), peer)
     }
 
     fn local_addr(&self) -> io::Result<Self::Addr> {
@@ -57,16 +60,20 @@ impl Listener for PlainListener {
     }
 }
 
-/// The next connection, with `TCP_NODELAY` set: small API responses should not wait for
+/// The next connection that gets a slot, with `TCP_NODELAY` set: small API responses should not wait for
 /// Nagle's algorithm (failing to set it only costs latency). Errors are retried as axum's own
 /// listener does: they concern one connection, or a full descriptor table that a pause may
 /// relieve.
-async fn accept_tcp(tcp: &TcpListener) -> (TcpStream, SocketAddr) {
+async fn accept_tcp(tcp: &TcpListener, slots: &Slots) -> (TcpStream, Slot, SocketAddr) {
     loop {
         match tcp.accept().await {
             Ok((stream, peer)) => {
+                let Some(slot) = slots.take(peer.ip()) else {
+                    debug!(%peer, "too many open connections; closing a new one");
+                    continue;
+                };
                 let _ = stream.set_nodelay(true);
-                return (stream, peer);
+                return (stream, slot, peer);
             }
             Err(err) => {
                 debug!(%err, "accept failed");
@@ -78,16 +85,20 @@ async fn accept_tcp(tcp: &TcpListener) -> (TcpStream, SocketAddr) {
 
 /// Accepts TCP connections and hands out those whose TLS handshake completed.
 pub(crate) struct TlsListener {
-    handshaken: mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>,
+    handshaken: mpsc::Receiver<(Held<TlsStream<TcpStream>>, SocketAddr)>,
     local_addr: SocketAddr,
     acceptor: JoinHandle<()>,
 }
 
 impl TlsListener {
-    pub(crate) fn new(tcp: TcpListener, config: Arc<ServerConfig>) -> io::Result<Self> {
+    pub(crate) fn new(
+        tcp: TcpListener,
+        config: Arc<ServerConfig>,
+        slots: Slots,
+    ) -> io::Result<Self> {
         let local_addr = tcp.local_addr()?;
         let (tx, handshaken) = mpsc::channel(MAX_HANDSHAKES);
-        let acceptor = tokio::spawn(accept(tcp, TlsAcceptor::from(config), tx));
+        let acceptor = tokio::spawn(accept(tcp, slots, TlsAcceptor::from(config), tx));
         Ok(Self {
             handshaken,
             local_addr,
@@ -104,12 +115,13 @@ impl Drop for TlsListener {
 
 async fn accept(
     tcp: TcpListener,
+    slots: Slots,
     acceptor: TlsAcceptor,
-    tx: mpsc::Sender<(TlsStream<TcpStream>, SocketAddr)>,
+    tx: mpsc::Sender<(Held<TlsStream<TcpStream>>, SocketAddr)>,
 ) {
     let handshakes = Arc::new(Semaphore::new(MAX_HANDSHAKES));
     loop {
-        let (stream, peer) = accept_tcp(&tcp).await;
+        let (stream, slot, peer) = accept_tcp(&tcp, &slots).await;
         let Ok(permit) = Arc::clone(&handshakes).try_acquire_owned() else {
             debug!(%peer, "too many TLS handshakes in progress; dropping the connection");
             continue;
@@ -119,7 +131,7 @@ async fn accept(
             match timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
                 Ok(Ok(tls)) => {
                     drop(permit);
-                    let _ = tx.send((tls, peer)).await;
+                    let _ = tx.send((Held::new(tls, slot), peer)).await;
                 }
                 // Browsers that do not trust the certificate yet end handshakes this way.
                 Ok(Err(err)) => debug!(%peer, %err, "TLS handshake failed"),
@@ -130,7 +142,7 @@ async fn accept(
 }
 
 impl Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
+    type Io = Held<TlsStream<TcpStream>>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
@@ -163,7 +175,7 @@ mod tests {
 
     use uniwrt_api::Certificate as _;
 
-    use super::{Peer, TlsListener};
+    use super::{Peer, Slots, TlsListener};
     use crate::tls::Tls;
 
     fn client(tls: &Tls) -> TlsConnector {
@@ -189,7 +201,8 @@ mod tests {
         let tls = Tls::for_tests();
         let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = tcp.local_addr().unwrap();
-        let listener = TlsListener::new(tcp, tls.server_config().unwrap()).unwrap();
+        let listener =
+            TlsListener::new(tcp, tls.server_config().unwrap(), Slots::new(Vec::new())).unwrap();
         let app = Router::new().route(
             "/",
             get(|ConnectInfo(Peer(peer)): ConnectInfo<Peer>| async move { peer.ip().to_string() }),
