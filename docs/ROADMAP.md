@@ -209,7 +209,9 @@ Goal: adopt the owner's existing nodes read-only and watch them live in a polish
 
 ## Suggestions from the 2026-12-22 review (unscheduled; the owner picks; D-170)
 
-Most useful first. Each names what the review saw.
+- [ ] **Land the review** (S; D-170; before M11.1b2): six commits and a shellcheck fix are on local `main`, not pushed. Two failures come first: the `updates` e2e and `txn`'s bounce test (STATUS.md has the evidence and the steps). Then the suites that haven't run on the final code, push, green CI, a release.
+
+Suggestions, most useful first. Each names what the review saw.
 
 1. **The audit log, readable** (M): every login, change, apply and secret view is recorded with its user and address (security.md), but nothing reads the table: no route and no page, only the tests. `GET v1/audit` (admins; filtered by user, action, node and time, paged as events are), a page under Settings, a CSV export, and the entries of a node or a revision linked from its page.
 2. **Services tested through the real transaction tool** (S): `just test-system` writes rendered packages itself, so no test saw `txn` start a service it turns on, which is where the DDNS fault hid. Apply every service render can turn on (ddns, mwan3, miniupnpd, sqm, usteer, https-dns-proxy, the DoT forwarder, Tailscale) with `txn` on both releases, confirm, and roll back.
