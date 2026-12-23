@@ -27,9 +27,14 @@ const screens = [
   "phone",
   "topology",
 ];
-/** A screens' demo sized beyond the default: the topology's frame rate needs 300 entities (D-149). */
+/**
+ * What a screens' demo runs with beyond the default: the topology's frame rate needs 300 entities
+ * (D-149), and the updates' offers must not depend on what OpenWrt has released since (25.12.7
+ * came out above the demo's 25.12.6, and every device had an upgrade).
+ */
 const demoFlags: Record<string, string> = {
   topology: "--demo-access-points 12 --demo-clients 320",
+  updates: "--asu-url off",
 };
 /**
  * Projects that measure, run after all the others so that nothing else loads the runner: the

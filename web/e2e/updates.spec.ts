@@ -5,7 +5,8 @@ import { region, signIn, watchErrors } from "./support";
 /*
  * The Updates page on the demo (features/lifecycle.md): an image of one's own uploaded and offered
  * to the boards it fits, its upgrade's plan, the rollout dialog, a device's image source, and the
- * offline packages refreshed. The demo's nodes are observed, so nothing is installed.
+ * offline packages refreshed. The demo's nodes are observed, so nothing is installed. It runs
+ * without ASU (playwright.config.ts), so the uploaded image is the only one on offer.
  */
 const IMAGE = "openwrt-25.12.7-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade.bin";
 
