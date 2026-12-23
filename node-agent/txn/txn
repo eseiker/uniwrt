@@ -534,7 +534,7 @@ cmd_wait() {
 			if [ "$(open_id)" = "$1" ] && [ "$(uptime_s)" -ge "$deadline" ]; then
 				# A rollback that failed before keeps its reason.
 				reason=$(cat "$JOURNAL/$1/reason" 2>/dev/null)
-				case $reason in boot | requested | invalid) ;; *) reason=timeout ;; esac
+				case $reason in boot | requested | invalid) ;; *) reason='timeout' ;; esac
 				[ "$reason" != timeout ] || logger -t uniwrt-txn "transaction $1 was not confirmed in time: rolling back"
 				if roll_back "$1" "$reason"; then
 					guard

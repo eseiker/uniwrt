@@ -36,7 +36,7 @@ start() {
 # Waits for dropbear in container $1, then prints the host port its port 22 maps to.
 port_of() {
   for _ in $(seq 100); do
-    docker logs "$1" 2>&1 | grep -q 'Not backgrounding' && break
+    grep -q 'Not backgrounding' < <(docker logs "$1" 2>&1) && break
     sleep 0.1
   done
   docker port "$1" 22/tcp | head -n1 | sed 's/.*://'
