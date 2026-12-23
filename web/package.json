@@ -50,6 +50,7 @@
   "overrides": {
     "@solidjs/babel-plugin": "2.0.3",
     "@solidjs/compiler": "2.0.3",
-    "@solidjs/signals": "2.0.4"
+    "@solidjs/signals": "2.0.4",
+    "parse5": "8.1.1"
   }
 }
