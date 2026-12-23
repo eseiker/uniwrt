@@ -209,7 +209,7 @@ Goal: adopt the owner's existing nodes read-only and watch them live in a polish
 
 ## Suggestions from the 2026-12-22 review (unscheduled; the owner picks; D-170)
 
-- [ ] **Land the review** (S; D-170; before M11.1b2): six commits and a shellcheck fix are on local `main`, not pushed. Two failures come first: the `updates` e2e and `txn`'s bounce test (STATUS.md has the evidence and the steps). Then the suites that haven't run on the final code, push, green CI, a release.
+- [x] **Land the review** (S; D-170; before M11.1b2). Done (2026-12-22): the `updates` e2e failed because OpenWrt 25.12.7 came out on 2026-12-20 and the demo asked the public ASU service, so its controller runs without ASU now; `txn`'s bounce test never timed out again in 11 runs on 24.10.8, 5 of them beside the full e2e (FOLLOWUPS.md, Flakes); parse5's new advisory closed by an override.
 
 Suggestions, most useful first. Each names what the review saw.
 
@@ -224,6 +224,7 @@ Suggestions, most useful first. Each names what the review saw.
 9. **Container suites that run side by side** (S): `test-agent` takes about 4 minutes a release and `test-dropbear` 1, one release after the other. Two fixed resources stop a parallel run: the zero-touch tests' `172.31.<n>.0/24` networks and iperf3's port 5201. Pick both per run, then split CI's `agent` and `transport` jobs by release, as `system` is.
 10. **Post-quantum SSH to 25.12's nodes** (S, waits on upstream): its dropbear offers `sntrup761x25519-sha512`, which russh has behind `kex-sntrup`, on a pre-release crate. Turn it on once `sntrup-kem` is released. The HTTPS side waits on ring (D-168).
 11. **Steering while the controller is away** (S, the owner's call; revisits D-093): 25.12's current hostapd takes usteer's own transition requests, so a node could steer by itself while its controller is offline. Needs a per-node check of its hostapd and a switch back that sends no client two requests.
+12. **OpenWrt 25.12.7 in the test matrix** (S): it came out on 2026-12-20 and every lab still runs 25.12.6. Move the pinned images and releases together (`test-agent`, `test-dropbear`, `test-system` with CI's matrix, `test-package`, `uci-conformance`, `wifi-lab` with its kernel version), then the simulator's release.
 
 ## Backlog (unscheduled; see the open options in DECISIONS.md)
 
