@@ -41,6 +41,7 @@ const FIXTURES: [&str; SCHEMA_VERSION as usize] = [
     include_str!("../../fixtures/site/v21.json"),
     include_str!("../../fixtures/site/v22.json"),
     include_str!("../../fixtures/site/v23.json"),
+    include_str!("../../fixtures/site/v24.json"),
 ];
 
 fn fixture(version: u32) -> Value {

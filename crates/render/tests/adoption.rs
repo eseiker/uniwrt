@@ -173,6 +173,7 @@ fn the_backup_lines_port_cant_serve() {
             vlan: Some(300),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let issues = run(&site, GATEWAY, NodeRole::Gateway, &gateway_facts()).unwrap_err();
     assert_eq!(paths(&issues), ["adoption_port/port"]);

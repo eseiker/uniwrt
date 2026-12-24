@@ -84,6 +84,8 @@ export interface FailoverDraft {
   address: string;
   gateway: string;
   dns: string;
+  /** Kept as saved: the form has no field for it yet. */
+  share: Failover["share"];
 }
 
 export type FailoverField = "port" | "vlan" | "device" | "address" | "gateway";
@@ -101,6 +103,7 @@ export function failoverDraft(failover: Failover | null): FailoverDraft {
     address: proto?.kind === "static" ? proto.address : "",
     gateway: proto?.kind === "static" ? proto.gateway : "",
     dns: proto?.kind === "static" ? proto.dns.join(", ") : "",
+    share: failover?.share ?? { mode: "backup" },
   };
 }
 
@@ -146,6 +149,7 @@ export function failoverOf(draft: FailoverDraft): {
                 .map((d) => d.trim())
                 .filter((d) => d !== ""),
             },
+      share: draft.share,
     },
     errors: {},
   };

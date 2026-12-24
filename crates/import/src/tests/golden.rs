@@ -364,12 +364,14 @@ fn sqm_and_failover_import_exactly() {
             gateway: "192.0.2.1".parse().unwrap(),
             dns: vec!["192.0.2.1".parse().unwrap()],
         },
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     };
     let usb = Failover {
         link: BackupLink::Usb {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     };
     let plain = Failover {
         link: BackupLink::Port {
@@ -377,6 +379,7 @@ fn sqm_and_failover_import_exactly() {
             vlan: None,
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Balance { wan: 3, line: 2 },
     };
     let sqm = |overhead| Sqm {
         download_kbps: 850_000,

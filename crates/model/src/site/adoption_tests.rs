@@ -86,6 +86,7 @@ fn the_port_is_a_device_name_that_the_backup_line_doesnt_use() {
                 vlan: None,
             },
             proto: BackupProto::Dhcp,
+            share: crate::site::gateway::LineShare::Backup,
         });
     };
     assert_eq!(issues_after(backup), error("adoption_port/port"));

@@ -57,6 +57,18 @@ pub(super) fn v19_to_v20(value: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// v24: a backup line at the gateway gains how it is used, a backup as before.
+pub(super) fn v23_to_v24(value: &mut Value) -> Result<(), String> {
+    let failover = value
+        .get_mut("wan")
+        .and_then(|wan| wan.get_mut("failover"))
+        .ok_or("the WAN has no failover")?;
+    if let Some(failover) = failover.as_object_mut() {
+        failover.insert("share".to_owned(), json!({ "mode": "backup" }));
+    }
+    Ok(())
+}
+
 /// v23 (M11.1a, D-169): the WAN gains lines at access points (none) and their transit.
 pub(super) fn v22_to_v23(value: &mut Value) -> Result<(), String> {
     let wan = value

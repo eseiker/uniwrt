@@ -350,6 +350,7 @@ describe("SQM, speed tests, failover and the timeline", () => {
     expect(put.config.wan.failover).toEqual({
       link: { kind: "usb", device: "usb0" },
       proto: { kind: "dhcp" },
+      share: { mode: "backup" },
     });
   });
 

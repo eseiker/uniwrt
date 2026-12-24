@@ -72,6 +72,7 @@ fn lines_at_access_points_import_exactly() {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     };
     let port = Uplink::Port {
         port: "lan4".to_owned(),

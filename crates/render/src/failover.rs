@@ -4,7 +4,7 @@
 //! WAN fails. Each line has its own metric, as mwan3 needs. With failover off on a gateway that
 //! holds the package, `mwan3` keeps only its globals and the service is off.
 
-use uniwrt_model::site::gateway::{BackupLink, BackupProto, Failover, HEALTH_TARGETS};
+use uniwrt_model::site::gateway::{BackupLink, BackupProto, Failover, HEALTH_TARGETS, LineShare};
 use uniwrt_uci::{Package, Section};
 
 use crate::{Requirement, ext::SectionExt, plan::Plan};
@@ -117,9 +117,19 @@ pub(crate) fn render(plan: &Plan<'_>, held: bool) -> Option<Package> {
         let first = u32::try_from(members.len()).unwrap_or(2) + 1;
         let (tracks, line_members, names) = crate::lines::mwan3(plan, first);
         package.sections.extend(tracks);
-        package.sections.push(member("wan_m1", "wan", "1"));
+        let share = plan.site.wan.failover.as_ref().map_or_default(|f| f.share);
+        // Members of one metric share the connections by weight; a higher one waits.
+        let (metric, weights) = match share {
+            LineShare::Backup => ("2", (1, 1)),
+            LineShare::Balance { wan, line } => ("1", (wan, line)),
+        };
+        package
+            .sections
+            .push(weighted("wan_m1", "wan", "1", weights.0));
         if plan.backup.is_some() {
-            package.sections.push(member("wanb_m2", WANB, "2"));
+            package
+                .sections
+                .push(weighted("wanb_m2", WANB, metric, weights.1));
         }
         package.sections.extend(line_members);
         members.extend(names);
@@ -158,10 +168,14 @@ pub(crate) fn track(interface: &str) -> Section {
 }
 
 pub(crate) fn member(name: &str, interface: &str, metric: &str) -> Section {
+    weighted(name, interface, metric, 1)
+}
+
+fn weighted(name: &str, interface: &str, metric: &str, weight: u8) -> Section {
     Section::named("member", name)
         .with("interface", interface)
         .with("metric", metric)
-        .with("weight", "1")
+        .with("weight", weight.to_string())
 }
 
 /// The networks the WAN's firewall zone covers.

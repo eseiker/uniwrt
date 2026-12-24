@@ -18,7 +18,7 @@ use super::{
 use crate::wifi::Band;
 
 fn fixture() -> SiteConfig {
-    let json = include_str!("../../fixtures/site/v23.json");
+    let json = include_str!("../../fixtures/site/v24.json");
     super::migrate::upgrade(serde_json::from_str(json).unwrap()).unwrap()
 }
 

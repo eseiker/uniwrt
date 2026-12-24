@@ -208,6 +208,7 @@ fn sqm_shapes_the_wan_and_mwan3_reads_its_config() {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let gw = gateway(&site);
     gw.wait_interface("wan", UP, |s| ipv4(s) == ["192.0.2.2/24"]);

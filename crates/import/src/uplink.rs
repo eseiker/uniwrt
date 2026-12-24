@@ -7,7 +7,7 @@ use std::net::IpAddr;
 
 use uniwrt_model::site::{
     SiteConfig,
-    gateway::{BackupLink, BackupProto, Failover, Sqm},
+    gateway::{BackupLink, BackupProto, Failover, LineShare, Sqm},
 };
 
 use uniwrt_uci::{Package, Section};
@@ -62,7 +62,28 @@ fn failover(gateway: &Source<'_>) -> Option<Failover> {
     Some(Failover {
         link,
         proto: proto(wanb)?,
+        share: share(gateway),
     })
+}
+
+/// mwan3 members of one metric share the traffic by weight; otherwise the line is a backup.
+fn share(gateway: &Source<'_>) -> LineShare {
+    let member = |interface: &str| {
+        read::sections(gateway.packages, "mwan3", "member")
+            .find(|s| s.option("interface") == Some(interface))
+            .map(|s| {
+                let number = |name| {
+                    s.option(name)
+                        .and_then(|v| v.parse::<u8>().ok())
+                        .unwrap_or(1)
+                };
+                (number("metric"), number("weight"))
+            })
+    };
+    match (member("wan"), member(WANB)) {
+        (Some((a, wan)), Some((b, line))) if a == b => LineShare::Balance { wan, line },
+        _ => LineShare::Backup,
+    }
 }
 
 /// The port (on a VLAN when an 802.1Q device of that name is declared) or USB tether that

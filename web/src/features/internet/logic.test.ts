@@ -25,7 +25,11 @@ describe("the WAN form", () => {
         ipv6: { mode: "6rd", prefix: "2602::/24", border_relay: "205.171.2.64", ipv4_mask_len: 0 },
         preset: "us-lumen-ipoe",
         sqm: { download_kbps: 450000, upload_kbps: 95000, overhead: 44, autotune: true },
-        failover: { link: { kind: "usb", device: "usb0" }, proto: { kind: "dhcp" } },
+        failover: {
+          link: { kind: "usb", device: "usb0" },
+          proto: { kind: "dhcp" },
+          share: { mode: "backup" },
+        },
         lines: [],
         transit: "172.31.255.0/24",
       },

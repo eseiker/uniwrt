@@ -164,6 +164,21 @@ pub struct Sqm {
 pub struct Failover {
     pub link: BackupLink,
     pub proto: BackupProto,
+    /// Whether the line only takes over or carries traffic all the time (schema v24).
+    #[serde(default)]
+    pub share: LineShare,
+}
+
+/// How a second line at the gateway is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum LineShare {
+    /// Only while the WAN is down.
+    #[default]
+    Backup,
+    /// Both lines carry new connections, in the ratio `wan` : `line`.
+    Balance { wan: u8, line: u8 },
 }
 
 /// Where the backup line plugs in.

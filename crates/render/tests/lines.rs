@@ -56,6 +56,7 @@ fn site() -> SiteConfig {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     site.wan.lines = vec![line(1, AP, 4093, wifi(Band::G2))];
     site

@@ -9,8 +9,8 @@ use crate::site::{
     SiteConfig,
     adoption::AdoptionPort,
     gateway::{
-        BackupLink, BackupProto, CONTROLLER_HOST, DhcpClient, DnsRecord, Failover, Sqm, WanConfig,
-        WanIpv6, WanProto,
+        BackupLink, BackupProto, CONTROLLER_HOST, DhcpClient, DnsRecord, Failover, LineShare, Sqm,
+        WanConfig, WanIpv6, WanProto,
     },
 };
 
@@ -209,6 +209,11 @@ fn failover(failover: &Failover, wan: &WanConfig, issues: &mut Issues) {
     } = &failover.proto
     {
         static_ipv4("wan/failover/proto", *address, *gateway, dns, issues);
+    }
+    if let LineShare::Balance { wan, line } = failover.share
+        && (wan == 0 || line == 0)
+    {
+        issues.error("wan/failover/share", "A line's share is 1 to 255");
     }
     if matches!(wan.proto, WanProto::None) {
         issues.error(

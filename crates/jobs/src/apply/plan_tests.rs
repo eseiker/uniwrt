@@ -320,6 +320,7 @@ fn a_gateway_with_sqm_installs_its_packages_first() {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     site.firewall.upnp.enabled = true;
     let mut facts = facts_of(NodeRole::Gateway);

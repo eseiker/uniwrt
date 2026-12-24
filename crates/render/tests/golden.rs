@@ -391,6 +391,7 @@ fn gateway_sqm_and_failover_on_a_lan_port() {
             gateway: "192.0.2.1".parse().unwrap(),
             dns: vec!["192.0.2.1".parse().unwrap()],
         },
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let result = run(&site, GATEWAY, NodeRole::Gateway, &facts);
     let rendered = ok(result.clone());
@@ -415,6 +416,7 @@ fn gateway_pppoe_sqm_and_usb_failover() {
             device: "usb0".to_owned(),
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let result = run(&site, GATEWAY, NodeRole::Gateway, &gateway_facts());
     assert_snapshot!("gateway_pppoe_sqm_and_usb_failover", show(&result));
@@ -491,6 +493,7 @@ fn a_backup_needs_a_port_of_its_own() {
             vlan: None,
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let issues = run(&site, GATEWAY, NodeRole::Gateway, &facts).unwrap_err();
     assert!(
@@ -504,6 +507,7 @@ fn a_backup_needs_a_port_of_its_own() {
             vlan: None,
         },
         proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Backup,
     });
     let issues = run(&site, GATEWAY, NodeRole::Gateway, &facts).unwrap_err();
     assert!(
@@ -619,4 +623,26 @@ fn a_network_on_the_modems_subnet_is_refused() {
     let issues = run(&defaults_site(), GATEWAY, NodeRole::Gateway, &facts).unwrap_err();
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].path, "networks/lan/ipv4/address");
+}
+
+#[test]
+fn balanced_lines_share_a_metric_and_split_by_weight() {
+    let mut site = home_site();
+    site.wan.failover = Some(Failover {
+        link: BackupLink::Port {
+            port: "lan4".to_owned(),
+            vlan: None,
+        },
+        proto: BackupProto::Dhcp,
+        share: uniwrt_model::site::gateway::LineShare::Balance { wan: 3, line: 2 },
+    });
+    let rendered = ok(run(&site, GATEWAY, NodeRole::Gateway, &gateway_facts()));
+    let members: Vec<_> = rendered.packages[&ManagedPackage::Mwan3]
+        .sections_of("member")
+        .map(|m| {
+            let of = |name| m.option(name).unwrap();
+            (of("interface"), of("metric"), of("weight"))
+        })
+        .collect();
+    assert_eq!(members, [("wan", "1", "3"), ("wanb", "1", "2")]);
 }

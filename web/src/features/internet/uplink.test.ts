@@ -36,6 +36,7 @@ describe("SQM and failover forms", () => {
         gateway: "192.0.2.1",
         dns: ["192.0.2.1", "9.9.9.9"],
       },
+      share: { mode: "balance" as const, wan: 3, line: 2 },
     };
     expect(failoverOf(failoverDraft(port)).failover).toEqual(port);
     const bad = {

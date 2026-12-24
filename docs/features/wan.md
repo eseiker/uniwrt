@@ -108,6 +108,8 @@ The test fails (`no_internet`) when IPv4 doesn't reach the internet (steps 1–5
 
 `wan.failover` adds a backup line: a port of the gateway taken out of the LAN (an LTE router, a second ISP; on a VLAN when tagged; not a port of a swconfig switch), or a phone or modem tethered over USB (RNDIS or CDC Ethernet, usually `usb0`; the install step adds the drivers), by DHCP or static. It renders `wanb` (metric 20; `wan` gets 10), adds it to the WAN zone, and mwan3: both lines tracked against the health targets the connectivity test also uses (9.9.9.9, 1.1.1.1) by ping every 5 s, offline after 3 lost and online after 3 answered, members in a `failover` policy for all IPv4 (`last_resort default`: both checks failing keeps the routing table). IPv6 stays on the primary line. An IPv6-only WAN has no failover.
 
+**Sharing the traffic (prototype):** `wan.failover.share` is `backup` (the default, above) or `balance` with a weight for each line. Balanced lines get the same mwan3 metric, so new connections split by weight, and either line takes everything while the other is down. The import reads it back from the members. The Internet page keeps the setting but has no field for it yet.
+
 **WAN status timeline:** the Internet page charts the `wan` events (the default route lost and back, address changes) with mwan3track's `is offline` / `is online` lines, which the log patterns `mwan3-offline` and `mwan3-online` make events.
 
 ## Lines at access points [M11] (D-169)

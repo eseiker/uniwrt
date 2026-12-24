@@ -1,0 +1,683 @@
+{
+  "schema": 24,
+  "site": {
+    "name": "Home",
+    "country": "US",
+    "timezone": "America/Denver",
+    "domain": "lan",
+    "ntp_servers": [
+      "0.openwrt.pool.ntp.org",
+      "192.0.2.123"
+    ]
+  },
+  "addressing": {
+    "ipv4": "10.0.0.0/16",
+    "ula": "fd12:3456:789a::/48"
+  },
+  "networks": [
+    {
+      "id": "lan",
+      "name": "Default",
+      "purpose": "default",
+      "vlan": null,
+      "ipv4": {
+        "address": "10.0.0.1/24",
+        "dhcp": {
+          "start": "10.0.0.100",
+          "end": "10.0.0.249",
+          "lease_time_s": 43200,
+          "reservations": [
+            {
+              "mac": "aa:bb:cc:00:00:01",
+              "ip": "10.0.0.40",
+              "name": "nas"
+            }
+          ],
+          "options": {
+            "dns": [
+              "10.0.0.53"
+            ],
+            "ntp": [
+              "10.0.0.1"
+            ],
+            "domain": "home.arpa",
+            "boot": {
+              "filename": "netboot.xyz.efi",
+              "server_name": "nas",
+              "server": "10.0.0.20"
+            },
+            "custom": [
+              "option:mtu,1500"
+            ]
+          }
+        }
+      },
+      "ipv6": "both",
+      "isolation": false,
+      "mdns": true,
+      "igmp_snooping": false,
+      "ipv6_clients": "slaac_stateful"
+    },
+    {
+      "id": "iot",
+      "name": "IoT",
+      "purpose": "iot",
+      "vlan": 30,
+      "ipv4": {
+        "address": "10.0.30.1/24",
+        "dhcp": null
+      },
+      "ipv6": "off",
+      "isolation": false,
+      "mdns": true,
+      "igmp_snooping": true,
+      "ipv6_clients": "slaac_stateless"
+    },
+    {
+      "id": "guest",
+      "name": "Guest",
+      "purpose": "guest",
+      "vlan": 40,
+      "ipv4": null,
+      "ipv6": "delegated",
+      "isolation": true,
+      "mdns": false,
+      "igmp_snooping": false,
+      "ipv6_clients": "slaac_stateless"
+    }
+  ],
+  "wlans": [
+    {
+      "id": "home",
+      "ssid": "Home",
+      "enabled": true,
+      "network": "lan",
+      "security": "wpa2_wpa3",
+      "passphrase": "config/0123456789abcdef0123456789abcdef",
+      "bands": [
+        "2g",
+        "5g"
+      ],
+      "nodes": {
+        "scope": "all"
+      },
+      "hidden": false,
+      "isolation": false,
+      "max_clients": null,
+      "schedule": null,
+      "roaming": {
+        "fast": false,
+        "hints": true,
+        "steer": true
+      },
+      "multicast_to_unicast": true,
+      "band_security": {
+        "2g": "wpa2"
+      }
+    },
+    {
+      "id": "things",
+      "ssid": "Things",
+      "enabled": true,
+      "network": "iot",
+      "security": "wpa2",
+      "passphrase": "config/fedcba9876543210fedcba9876543210",
+      "bands": [
+        "2g"
+      ],
+      "nodes": {
+        "scope": "except",
+        "nodes": [
+          2
+        ]
+      },
+      "hidden": true,
+      "isolation": false,
+      "max_clients": null,
+      "schedule": null,
+      "roaming": {
+        "fast": true,
+        "hints": false,
+        "steer": true
+      },
+      "multicast_to_unicast": true,
+      "band_security": {}
+    },
+    {
+      "id": "visitors",
+      "ssid": "Visitors",
+      "enabled": false,
+      "network": "guest",
+      "security": "owe",
+      "passphrase": null,
+      "bands": [
+        "5g",
+        "6g"
+      ],
+      "nodes": {
+        "scope": "only",
+        "nodes": [
+          1,
+          2
+        ]
+      },
+      "hidden": false,
+      "isolation": true,
+      "max_clients": null,
+      "schedule": null,
+      "roaming": {
+        "fast": null,
+        "hints": false,
+        "steer": false
+      },
+      "multicast_to_unicast": true,
+      "band_security": {}
+    }
+  ],
+  "mesh": {
+    "enabled": true,
+    "mesh_id": "uniwrt-mesh",
+    "key": "config/00112233445566778899aabbccddeeff",
+    "band": "5g",
+    "routing": "batman_iv",
+    "wired": true,
+    "wired_vlan": 4094
+  },
+  "radio": {
+    "bands": [
+      {
+        "band": "2g",
+        "channel": {
+          "fixed": 6
+        },
+        "width": 20,
+        "tx_power": "auto"
+      },
+      {
+        "band": "5g",
+        "channel": "auto",
+        "width": 80,
+        "tx_power": {
+          "dbm": 20
+        }
+      }
+    ],
+    "plan": {
+      "radios": [
+        {
+          "node": 1,
+          "radio": "radio0",
+          "band": "2g",
+          "channel": 6,
+          "width": 20,
+          "tx_power": {
+            "dbm": 14
+          }
+        },
+        {
+          "node": 1,
+          "radio": "radio1",
+          "band": "5g",
+          "channel": 44,
+          "width": 80,
+          "tx_power": "auto"
+        }
+      ],
+      "mesh": {
+        "band": "5g",
+        "channel": 44,
+        "width": 80
+      }
+    }
+  },
+  "steering": {
+    "profile": "balanced"
+  },
+  "wan": {
+    "proto": {
+      "kind": "pppoe",
+      "username": "user@isp",
+      "password": "config/ffeeddccbbaa99887766554433221100",
+      "service": null
+    },
+    "vlan": 201,
+    "pcp": 0,
+    "mtu": 1492,
+    "mac": "02:00:00:00:00:01",
+    "ipv6": {
+      "mode": "6rd",
+      "prefix": "2602::/24",
+      "border_relay": "205.171.2.64",
+      "ipv4_mask_len": 0
+    },
+    "preset": "us-centurylink-pppoe",
+    "sqm": {
+      "download_kbps": 850000,
+      "upload_kbps": 850000,
+      "overhead": 44,
+      "autotune": true
+    },
+    "failover": {
+      "link": {
+        "kind": "usb",
+        "device": "usb0"
+      },
+      "proto": {
+        "kind": "dhcp"
+      },
+      "share": { "mode": "balance", "wan": 3, "line": 2 }
+    },
+    "lines": [
+      {
+        "id": 1,
+        "node": 2,
+        "vlan": 4093,
+        "uplink": {
+          "kind": "wifi",
+          "band": "2g",
+          "ssid": "Neighbour",
+          "bssid": null,
+          "security": "wpa2_wpa3",
+          "passphrase": "config/00000000000000000000000000000abc"
+        },
+        "proto": {
+          "kind": "dhcp"
+        }
+      }
+    ],
+    "transit": "172.31.255.0/24"
+  },
+  "firewall": {
+    "policies": [
+      {
+        "from": "iot",
+        "to": "lan",
+        "action": "established"
+      },
+      {
+        "from": "vpn",
+        "to": "iot",
+        "action": "block"
+      },
+      {
+        "from": "tailscale",
+        "to": "iot",
+        "action": "block"
+      }
+    ],
+    "forwards": [
+      {
+        "name": "Game server",
+        "enabled": true,
+        "proto": "tcp_udp",
+        "ports": {
+          "first": 27015,
+          "last": 27030
+        },
+        "to": "10.0.0.20",
+        "to_port": null,
+        "source": null,
+        "reflection": true
+      },
+      {
+        "name": "NAS",
+        "enabled": false,
+        "proto": "tcp",
+        "ports": {
+          "first": 8443,
+          "last": 8443
+        },
+        "to": "10.0.0.21",
+        "to_port": 443,
+        "source": "203.0.113.0/24",
+        "reflection": false
+      }
+    ],
+    "dmz": null,
+    "upnp": {
+      "enabled": true,
+      "networks": [
+        "lan",
+        "iot"
+      ]
+    }
+  },
+  "services": {
+    "dns_records": [
+      {
+        "kind": "host",
+        "name": "printer",
+        "ip": "10.0.0.41"
+      },
+      {
+        "kind": "cname",
+        "name": "files",
+        "target": "nas.lan"
+      }
+    ],
+    "upstream": {
+      "encrypted": [
+        {
+          "protocol": "doh",
+          "url": "https://cloudflare-dns.com/dns-query",
+          "bootstrap": [
+            "1.1.1.1",
+            "2606:4700:4700::1111"
+          ]
+        },
+        {
+          "protocol": "doh",
+          "url": "https://dns.quad9.net/dns-query",
+          "bootstrap": [
+            "9.9.9.9",
+            "149.112.112.112"
+          ]
+        },
+        {
+          "protocol": "dot",
+          "name": "dns.quad9.net",
+          "addresses": [
+            "9.9.9.9",
+            "149.112.112.112"
+          ],
+          "port": 853,
+          "spki": []
+        }
+      ],
+      "servers": [
+        "192.0.2.53"
+      ],
+      "isp": true,
+      "strict": false
+    },
+    "ddns": [
+      {
+        "id": "home",
+        "enabled": true,
+        "hostname": "home.example.com",
+        "provider": {
+          "kind": "cloudflare",
+          "zone": "example.com"
+        },
+        "ipv6": false,
+        "source": "wan",
+        "secret": "config/0000000000000000000000000000dd01"
+      },
+      {
+        "id": "duck",
+        "enabled": false,
+        "hostname": "myhome.duckdns.org",
+        "provider": {
+          "kind": "duckdns"
+        },
+        "ipv6": true,
+        "source": "web",
+        "secret": null
+      }
+    ],
+    "ntp_server": true,
+    "blocking": {
+      "enabled": true,
+      "lists": [
+        "hagezi_normal",
+        "urlhaus"
+      ],
+      "custom": [
+        {
+          "name": "Work",
+          "url": "https://lists.example.com/block.txt"
+        }
+      ],
+      "allow": [
+        "s.youtube.com"
+      ],
+      "deny": [
+        "tracker.example.net"
+      ],
+      "bypass": [
+        "02:00:00:00:10:01"
+      ],
+      "stats": false
+    }
+  },
+  "adoption_port": {
+    "port": "lan4",
+    "address": "192.168.1.250"
+  },
+  "schedules": {
+    "reboot": {
+      "days": [
+        "sun"
+      ],
+      "at": 270
+    },
+    "leds_off": {
+      "spans": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "from": 1320,
+          "to": 420
+        }
+      ]
+    }
+  },
+  "vpn": {
+    "wireguard": {
+      "enabled": true,
+      "port": 51820,
+      "address": "10.0.250.1/24",
+      "endpoint": {
+        "kind": "ddns",
+        "id": "home"
+      },
+      "dns": true,
+      "private_key": "config/0000000000000000000000000000ee01",
+      "public_key": "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw=",
+      "peers": [
+        {
+          "id": "phone",
+          "name": "Robin's phone",
+          "enabled": true,
+          "address": "10.0.250.2",
+          "public_key": "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=",
+          "private_key": "config/0000000000000000000000000000ee02",
+          "preshared_key": "config/0000000000000000000000000000ee03",
+          "role": {
+            "kind": "client",
+            "full_tunnel": true
+          }
+        },
+        {
+          "id": "cabin",
+          "name": "Cabin",
+          "enabled": true,
+          "address": "10.0.250.3",
+          "public_key": "TrMvSoP4jYQlY6RIzBgbssQqY3vxI2Pi+y71lOWWXX0=",
+          "private_key": null,
+          "preshared_key": "config/0000000000000000000000000000ee04",
+          "role": {
+            "kind": "site",
+            "networks": [
+              "192.168.50.0/24"
+            ],
+            "endpoint": {
+              "host": "cabin.example.net",
+              "port": 51820
+            }
+          }
+        }
+      ]
+    },
+    "tailscale": {
+      "enabled": true,
+      "routes": [
+        "lan",
+        "iot"
+      ],
+      "exit_node": true,
+      "hostname": "home-gateway",
+      "auth_key": "config/0000000000000000000000000000ee05"
+    }
+  },
+  "nodes": [
+    {
+      "node": 1,
+      "hostname": "gateway",
+      "managed": [
+        "system",
+        "network",
+        "dhcp",
+        "firewall",
+        "dropbear",
+        "sqm",
+        "mwan3",
+        "upnpd",
+        "https_dns_proxy",
+        "ddns",
+        "mdns_repeater",
+        "stubby"
+      ],
+      "radios": [],
+      "ports": [
+        {
+          "port": "lan4",
+          "native": "iot",
+          "tagged": {
+            "kind": "none"
+          },
+          "backhaul": true
+        },
+        {
+          "port": "lan3",
+          "native": "lan",
+          "tagged": {
+            "kind": "only",
+            "networks": [
+              "iot"
+            ]
+          },
+          "backhaul": false
+        }
+      ],
+      "raw": [
+        {
+          "package": "network",
+          "type": "route",
+          "name": "office",
+          "options": {
+            "interface": "lan",
+            "target": "10.8.0.0/24",
+            "gateway": "10.0.0.2"
+          },
+          "merge": false,
+          "unset": [],
+          "remove": false,
+          "matching": {}
+        },
+        {
+          "package": "uhttpd",
+          "type": "uhttpd",
+          "name": "main",
+          "options": {
+            "listen_https": [
+              "0.0.0.0:8443"
+            ]
+          },
+          "merge": true,
+          "unset": [
+            "redirect_https"
+          ],
+          "remove": false,
+          "matching": {}
+        },
+        {
+          "package": "firewall",
+          "type": "rule",
+          "name": null,
+          "options": {},
+          "merge": false,
+          "unset": [],
+          "remove": true,
+          "matching": {
+            "src": "wan",
+            "proto": "icmp",
+            "target": "ACCEPT"
+          }
+        }
+      ],
+      "reboot": {
+        "kind": "own",
+        "days": [
+          "wed"
+        ],
+        "at": 180
+      },
+      "led_schedule": true,
+      "ssh": {
+        "key_only": true,
+        "management_only": false
+      }
+    },
+    {
+      "node": 2,
+      "hostname": null,
+      "managed": [
+        "wireless",
+        "usteer"
+      ],
+      "radios": [
+        {
+          "radio": "radio1",
+          "disabled": false,
+          "channel": {
+            "fixed": 36
+          },
+          "width": 80,
+          "tx_power": null
+        },
+        {
+          "radio": "radio0",
+          "disabled": true,
+          "channel": null,
+          "width": null,
+          "tx_power": null
+        }
+      ],
+      "ports": [],
+      "raw": [
+        {
+          "package": "wireless",
+          "type": "wifi-iface",
+          "name": null,
+          "options": {
+            "device": "radio1",
+            "ifname": [
+              "a",
+              "b"
+            ]
+          },
+          "merge": true,
+          "unset": [],
+          "remove": false,
+          "matching": {}
+        }
+      ],
+      "reboot": {
+        "kind": "never"
+      },
+      "led_schedule": false,
+      "ssh": {
+        "key_only": false,
+        "management_only": false
+      }
+    }
+  ]
+}
