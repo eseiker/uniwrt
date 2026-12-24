@@ -3,7 +3,7 @@
 //! mwan3 checks. A queue under another name is renamed `wan`, as render names it; queues that
 //! are off stay as they are. The weekly autotune isn't in UCI: it stays as `base` had it.
 
-use std::net::IpAddr;
+use std::{collections::BTreeMap, net::IpAddr};
 
 use uniwrt_model::site::{
     SiteConfig,
@@ -62,25 +62,20 @@ fn failover(gateway: &Source<'_>) -> Option<Failover> {
     Some(Failover {
         link,
         proto: proto(wanb)?,
-        share: share(gateway),
+        share: share(gateway.packages),
     })
 }
 
-/// mwan3 members of one metric share the traffic by weight; otherwise the line is a backup.
-fn share(gateway: &Source<'_>) -> LineShare {
-    let member = |interface: &str| {
-        read::sections(gateway.packages, "mwan3", "member")
-            .find(|s| s.option("interface") == Some(interface))
-            .map(|s| {
-                let number = |name| {
-                    s.option(name)
-                        .and_then(|v| v.parse::<u8>().ok())
-                        .unwrap_or(1)
-                };
-                (number("metric"), number("weight"))
-            })
+/// The rendered members share the traffic by weight when their metrics match. mwan3's stock
+/// configuration has members of its own in every combination, whether a rule uses them or not,
+/// so those say nothing.
+fn share(packages: &BTreeMap<String, Package>) -> LineShare {
+    let member = |name: &str| {
+        let section = packages.get("mwan3")?.section(name)?;
+        let number = |option| section.option(option)?.parse::<u8>().ok();
+        Some((number("metric")?, number("weight")?))
     };
-    match (member("wan"), member(WANB)) {
+    match (member("wan_m1"), member("wanb_m2")) {
         (Some((a, wan)), Some((b, line))) if a == b => LineShare::Balance { wan, line },
         _ => LineShare::Backup,
     }
@@ -121,4 +116,37 @@ pub(crate) fn proto(interface: &Section) -> Option<BackupProto> {
         },
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use uniwrt_model::site::gateway::LineShare;
+    use uniwrt_uci::{Package, Section};
+
+    use super::share;
+
+    #[test]
+    fn stock_members_do_not_read_as_balanced() {
+        let member = |name, interface, metric, weight| {
+            Section::named("member", name)
+                .with("interface", interface)
+                .with("metric", metric)
+                .with("weight", weight)
+        };
+        let mut package = Package::new("mwan3");
+        package.sections = vec![
+            member("wan_m1_w3", "wan", "1", "3"),
+            member("wanb_m1_w2", "wanb", "1", "2"),
+        ];
+        let read =
+            |package: &Package| share(&BTreeMap::from([("mwan3".to_owned(), package.clone())]));
+        assert_eq!(read(&package), LineShare::Backup);
+        package.sections.extend([
+            member("wan_m1", "wan", "1", "3"),
+            member("wanb_m2", "wanb", "1", "2"),
+        ]);
+        assert_eq!(read(&package), LineShare::Balance { wan: 3, line: 2 });
+    }
 }
