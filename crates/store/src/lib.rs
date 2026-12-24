@@ -65,6 +65,7 @@ pub mod controller_backup;
 mod error;
 mod migrate;
 mod readers;
+mod replicate;
 mod repo;
 mod store;
 #[cfg(test)]
@@ -73,6 +74,7 @@ mod vault;
 mod writer;
 
 pub use error::{Error, Result};
+pub use replicate::Replicate;
 pub use repo::{
     Adoption, AlertRepo, ApplyRepo, AuditRepo, BackhaulRepo, BackupRepo, ClientRepo, DnsClient,
     DnsPrune, DnsQueryFilter, DnsQueryRepo, DnsTotals, DriftRepo, EventRepo, EventsPrune,

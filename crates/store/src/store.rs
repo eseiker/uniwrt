@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use tokio::task;
 use uniwrt_core::{Clock, Timestamp};
 
-use crate::{Error, Result, connection, readers::Readers, writer::Writer};
+use crate::{Error, Replicate, Result, connection, readers::Readers, writer::Writer};
 
 /// Concurrent reads at most: one per core of a Raspberry Pi 4.
 const READERS: usize = 4;
@@ -27,12 +27,24 @@ struct Inner {
 impl Store {
     /// Opens the database at `path`, creating it if needed, and applies pending migrations.
     pub async fn open(path: impl Into<PathBuf>, clock: Arc<dyn Clock>) -> Result<Self> {
+        Self::open_with(path, clock, None).await
+    }
+
+    /// [`Self::open`], where every batch must first be accepted by `replica`.
+    pub async fn open_with(
+        path: impl Into<PathBuf>,
+        clock: Arc<dyn Clock>,
+        replica: Option<Arc<dyn Replicate>>,
+    ) -> Result<Self> {
         let path = path.into();
         let (conn, path) =
             task::spawn_blocking(move || connection::open_writer(&path).map(|conn| (conn, path)))
                 .await
                 .map_err(|_| Error::Aborted)??;
-        let writer = Writer::spawn(conn).map_err(Error::Writer)?;
+        #[cfg(test)]
+        let replica =
+            replica.or_else(|| Some(Arc::new(crate::replicate::follower::Follower::of(&conn))));
+        let writer = Writer::spawn(conn, replica).map_err(Error::Writer)?;
         let readers = Arc::new(Readers::new(path.clone(), READERS));
         Ok(Self {
             inner: Arc::new(Inner {
@@ -131,6 +143,22 @@ mod tests {
             "{}",
             rusqlite::version()
         );
+    }
+
+    #[tokio::test]
+    async fn a_write_that_no_quorum_accepts_changes_nothing() {
+        use std::sync::Arc;
+
+        use crate::{SettingsRepo as _, replicate::follower::NoQuorum};
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(uniwrt_core::SystemClock);
+        let store =
+            crate::Store::open_with(dir.path().join("a.db"), clock, Some(Arc::new(NoQuorum)))
+                .await
+                .unwrap();
+        let written = store.put_setting("k", serde_json::json!(1)).await;
+        assert!(matches!(written, Err(Error::Commit(_))), "{written:?}");
+        assert_eq!(store.setting("k").await.unwrap(), None);
     }
 
     #[tokio::test]

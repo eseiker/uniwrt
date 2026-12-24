@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use tokio::sync::{mpsc, oneshot, watch};
 use tracing::{trace, warn};
 
-use crate::{Error, Result};
+use crate::{Error, Replicate, Result, replicate};
 
 /// Queued operations beyond which callers wait.
 const QUEUE: usize = 1_024;
@@ -78,7 +78,7 @@ where
 }
 
 impl Writer {
-    pub(crate) fn spawn(conn: Connection) -> io::Result<Self> {
+    pub(crate) fn spawn(conn: Connection, replica: Option<Arc<dyn Replicate>>) -> io::Result<Self> {
         let (queue, inbox) = mpsc::channel(QUEUE);
         let (finished, done) = watch::channel(false);
         let batches = Arc::new(AtomicUsize::new(0));
@@ -86,7 +86,7 @@ impl Writer {
         thread::Builder::new()
             .name("uniwrt-db-writer".to_owned())
             .spawn(move || {
-                work(conn, inbox, &counter);
+                work(conn, inbox, &counter, replica.as_deref());
                 finished.send_replace(true);
             })?;
         Ok(Self {
@@ -131,7 +131,12 @@ impl Writer {
     }
 }
 
-fn work(conn: Connection, mut inbox: mpsc::Receiver<Msg>, batches: &AtomicUsize) {
+fn work(
+    conn: Connection,
+    mut inbox: mpsc::Receiver<Msg>,
+    batches: &AtomicUsize,
+    replica: Option<&dyn Replicate>,
+) {
     let mut batch: Vec<Box<dyn Op>> = Vec::with_capacity(MAX_BATCH);
     while let Some(first) = inbox.blocking_recv() {
         let mut next = Some(first);
@@ -150,15 +155,15 @@ fn work(conn: Connection, mut inbox: mpsc::Receiver<Msg>, batches: &AtomicUsize)
         if !batch.is_empty() {
             // Counted before the operations learn their results, so whoever awaits one sees it.
             batches.fetch_add(1, Ordering::Relaxed);
-            commit(&conn, &mut batch);
+            commit(&conn, &mut batch, replica);
         }
     }
     shut_down(conn);
 }
 
-fn commit(conn: &Connection, batch: &mut Vec<Box<dyn Op>>) {
+fn commit(conn: &Connection, batch: &mut Vec<Box<dyn Op>>, replica: Option<&dyn Replicate>) {
     let ops = batch.len();
-    let failure = match run_batch(conn, batch) {
+    let failure = match run_batch(conn, batch, replica) {
         Ok(()) => {
             trace!(ops, "committed a write batch");
             None
@@ -173,7 +178,13 @@ fn commit(conn: &Connection, batch: &mut Vec<Box<dyn Op>>) {
     }
 }
 
-fn run_batch(conn: &Connection, batch: &mut [Box<dyn Op>]) -> rusqlite::Result<()> {
+fn run_batch(
+    conn: &Connection,
+    batch: &mut [Box<dyn Op>],
+    replica: Option<&dyn Replicate>,
+) -> rusqlite::Result<()> {
+    // Before the transaction, so that failing here leaves none open.
+    let mut session = replica.map(|_| replicate::record(conn)).transpose()?;
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let result = batch
         .iter_mut()
@@ -187,7 +198,21 @@ fn run_batch(conn: &Connection, batch: &mut [Box<dyn Op>]) -> rusqlite::Result<(
             }
             conn.execute_batch("RELEASE op")
         })
-        .and_then(|()| conn.execute_batch("COMMIT"));
+        .and_then(|()| {
+            if let (Some(replica), Some(session)) = (replica, &mut session) {
+                let mut changes = Vec::new();
+                session.changeset_strm(&mut changes)?;
+                if !changes.is_empty() {
+                    replica
+                        .commit(&changes)
+                        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
+                }
+                #[cfg(test)]
+                replica.check(conn);
+            }
+            conn.execute_batch("COMMIT")
+        });
+    drop(session);
     if result.is_err() && !conn.is_autocommit() {
         // SQLite may have rolled back already; if this fails too, the next BEGIN reports it.
         let _ = conn.execute_batch("ROLLBACK");
@@ -226,7 +251,7 @@ mod tests {
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch("PRAGMA journal_mode = wal; CREATE TABLE t (v INTEGER NOT NULL UNIQUE)")
             .unwrap();
-        (dir, Writer::spawn(conn).unwrap(), path)
+        (dir, Writer::spawn(conn, None).unwrap(), path)
     }
 
     fn values(path: &Path) -> Vec<i64> {

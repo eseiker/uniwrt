@@ -49,7 +49,7 @@ clap = { version = "4.6.8", features = ["derive", "env"] }
 data-encoding = "2.11.1"
 ipnet = { version = "2.12.2", features = ["serde"] }
 # SQLite compiled in (D-001, D-009): a static binary has no system library to link.
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "session"] }
 # Key generation, HKDF and digests; already in the tree through russh.
 ring = "0.17.14"
 # The controller's local CA and its leaf certificates (D-039); ring, not aws-lc-rs (deny.toml).
